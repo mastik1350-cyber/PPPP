@@ -435,7 +435,10 @@ async function voiceCheck(input, key, dl) {}
 
 // music for the phone line: keeps only the band a phone carries (cuts rumble and hiss that only blur it),
 // evens out loud and quiet parts and brings it to a steady loudness, so the song is clearer over the call
-const PHONE_AF = process.env.MEDIA_AF || 'highpass=f=180,lowpass=f=3400,acompressor=threshold=-20dB:ratio=3:attack=5:release=120:makeup=4,loudnorm=I=-15:TP=-1.5:LRA=7';
+// SPEED: the format is converted to 8 kHz mono FIRST (aformat), so every filter runs on a small signal instead of 44.1/48 kHz stereo.
+// loudnorm was removed: it internally resamples to 192 kHz and was the slowest part by far (about 17x slower). dynaudnorm evens out the volume at a fraction of the cost.
+// To bring back the old sound at a medium speed, set MEDIA_AF to the old chain (with loudnorm).
+const PHONE_AF = process.env.MEDIA_AF || 'aformat=sample_rates=8000:channel_layouts=mono,highpass=f=180,lowpass=f=3400,acompressor=threshold=-20dB:ratio=3:attack=5:release=120:makeup=4,dynaudnorm=f=200:g=15:p=0.55';
 // downloads the file, converts it to a phone wav (8 kHz mono) and uploads it to the extension; a ready file is reused
 const mediaDone = {};
 async function prepareMedia(m, d, dl0, s) {
@@ -3855,7 +3858,7 @@ $('ls').onclick=async function(){try{var r=await fetch('/songs/list?phone='+ph()
 var l=$('l');l.innerHTML='';j.songs.forEach(function(s){var li=document.createElement('li');li.textContent='שיר '+s.id+' ('+s.seconds+' שניות, '+(s.owner||'לכולם')+')';var b=document.createElement('button');b.className='d';b.textContent='מחיקה';b.onclick=async function(){await fetch('/songs/delete?owner='+s.owner+'&id='+s.id,{method:'POST',headers:hd()});$('ls').click()};li.appendChild(b);l.appendChild(li)})}catch(e){say('שגיאה: '+e.message)}};
 </script></body></html>`;
 app.get('/songs', (req, res) => res.type('html').send(SONGS_PAGE));
-app.post('/songs/upload', express.raw({ type: () => true, limit: '1gb' }), async (req, res) => {
+app.post('/songs/upload', express.raw({ type: () => true, limit: Infinity }), async (req, res) => {
   if (!SD) return res.status(400).json({ error: 'SONGS_EXT לא הוגדר בשירות' });
   if (!songsAuth(req)) return res.status(403).json({ error: 'סיסמה שגויה או שלא הוגדרה SONGS_PASS' });
   const ph = String(req.query.phone || '').replace(/\D/g, '');
