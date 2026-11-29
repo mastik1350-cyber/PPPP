@@ -10,6 +10,8 @@
 //  שלב 5  PODCAST=off | PODCAST_VOICE_A (Puck) | PODCAST_VOICE_B (Kore) | PODCAST_MAX_WORDS (900) | PODCAST_WAIT_SEC (150) | PODCAST_CHUNK_CHARS (2000)
 //  שלב 6  MUSIC_API_KEY (מפתח שירות המוזיקה) | MUSIC_PROVIDER (lyria) | MUSIC_MODEL (lyria-3.5) | MUSIC_CLIP_MODEL (lyria-3-clip-preview) | MUSIC_DAILY_MAX (5) | MUSIC=off
 //  שלב 7  TITLES=off מכבה כותרות אוטומטיות | TITLE_AFTER (2) אחרי כמה סבבים נוצרת כותרת
+//  גוגל צאט  GCHAT=off מכבה את כלי הצאט (google-chat.js) | GCHAT_SEARCH_SPACES (15) כמה צאטים אחרונים החיפוש סורק | GCHAT_SEARCH_PAGES (2) כמה עמודים של 100 הודעות בכל צאט
+//            הרשאות OAuth נדרשות: chat.spaces.readonly, chat.messages, chat.messages.reactions (ולהפעיל Google Chat API בפרויקט)
 //  שלב 8  SHEET_PROGRESS_COL (E) | SHEET_PROGRESS_SEC (6) | SHEET_PROGRESS_STEP (1) | PROG_SAY=off מכבה דיווח רבעים בקו
 // ============================================================================================================
 
@@ -1886,6 +1888,9 @@ const searchSay = (where, q, gmail) => (SEARCH_SAY_ON ? ('מחפש ' + where + '
 function statusFor(name, args) {
   if (name === 'gmail_search') return args.query ? searchSay('במייל', args.query, true) : (SEARCH_SAY_ON ? 'מביא את המיילים האחרונים' : '');
   if (name === 'drive_search') return searchSay('בדרייב', args.query || '');
+  if (name === 'gchat_spaces') return args.query ? searchSay('צאט', args.query) : (SEARCH_SAY_ON ? 'מביא את הצאטים האחרונים' : '');
+  if (name === 'gchat_search') return searchSay('בצאטים', args.query || '');
+  if (name === 'gchat_react') return args.remove === true ? 'מסיר תגובה' : (!args.emoji || /^(like|thumbsup|👍)$/i.test(String(args.emoji).trim()) ? 'נותן לייק' : 'מוסיף תגובה');
   return PERSONAL_STATUS[name];
 }
 
@@ -1941,6 +1946,47 @@ const GX = require('./google-extra.js')({ gJson, gJsonReq, askConfirm, needScope
 PERSONAL_DECLS.push(...GX.decls);
 GX.names.forEach(n => PERSONAL_NAMES.add(n));
 Object.assign(PERSONAL_STATUS, GX.status);
+// ---- Google Chat: personal chats, groups, threads, search, reactions, playing files, sending: see google-chat.js ----
+// a file of a chat (audio or video) is downloaded, converted to a phone wav and played like an attachment of a mail
+async function prepareChatFile(f, d, dl0, s) {
+  const mime = mimeOf(f.mime, f.name);
+  const name = 'gc' + crypto.createHash('sha1').update(String(f.key)).digest('hex').slice(0, 12);
+  const key = d + '/' + name;
+  if (mediaDone[key]) return { name };
+  const dl = dl0 || Date.now() + MEDIA_PREP_MS + 40000;
+  if (!FFMPEG && !/^audio\/(mpeg|mp3|wav|x-wav)$/.test(mime)) throw new Error('ffmpeg missing: only mp3 and wav can be played');
+  const tmp = path.join(os.tmpdir(), name + '-' + crypto.randomBytes(3).toString('hex'));
+  try {
+    announce(s, 'מוריד את הקובץ מהצאט');
+    const raw = await f.get(dl);
+    if (raw.length > ATT_PLAY_MAX) throw new Error('media file too large');
+    fs.writeFileSync(tmp + '.in', raw);
+    let buf;
+    if (FFMPEG) {
+      announce(s, 'מחלץ אודיו');
+      await ffmpegRun(['-i', tmp + '.in', '-vn', ...tArg(PLAY_MAX_SEC), '-af', PHONE_AF, '-ar', '8000', '-ac', '1', '-c:a', 'pcm_s16le', '-f', 'wav', tmp + '.wav'], { timeout: Math.max(5000, dl - Date.now()), limit: PLAY_MAX_SEC, s });
+      buf = fs.readFileSync(tmp + '.wav');
+    } else buf = raw;
+    if (FFMPEG && PLAYER_ON) return { wav: buf, title: shortName(f.name) };
+    announce(s, 'מכין את הקובץ להשמעה');
+    await upload(name, buf, dl, d, Math.max(60000, dl - Date.now()));
+    mediaDone[key] = true;
+    return { name };
+  } finally {
+    for (const x of ['.in', '.wav']) fs.rm(tmp + x, { force: true }, () => {});
+  }
+}
+function playChatFile(s, f) {
+  s.mediaNote = { kind: 'קובץ מהצאט', title: f.name || '' };
+  s.mediaJob = true;
+  s.lastItem = null;
+  s.mediaP = prepareChatFile(f, s.d, 0, s).catch(e => { console.error('media failed:', withHint(String(e.message).slice(0, 150))); return { error: e.message }; });
+  return { status: 'the file will be played right after your reply' };
+}
+const GC = require('./google-chat.js')({ gJson, gJsonReq, gBuffer, askConfirm, needScope, ftype, driveApi: DRIVE_API, playFile: playChatFile, announce });
+PERSONAL_DECLS.push(...GC.decls);
+GC.names.forEach(n => PERSONAL_NAMES.add(n));
+Object.assign(PERSONAL_STATUS, GC.status);
 // ---- stage 5: a podcast between two people (script by Gemini text model, voices by Gemini multi-speaker TTS) ----
 const HAS_PODCAST = String(process.env.PODCAST || '').trim().toLowerCase() !== 'off' && KEYS.length > 0 && TTS_KEYS.length > 0;
 const POD_VOICE_A = VOICE_ID[String(process.env.PODCAST_VOICE_A || 'puck').toLowerCase()] || 'Puck';
@@ -2239,7 +2285,9 @@ async function personalCall(name, args, s, deadline) {
       case 'drive_share': return await driveShareTool(s, args, deadline);
       case 'drive_save_attachment': return await driveSaveAttachmentTool(s, args, deadline);
       case 'confirm_action': return args.confirmed_by_user === true ? await confirmActionTool(s, args, deadline) : { error: 'the user did not confirm' };
-      default: if (GX.names.has(name)) return await GX.call(name, s, args, deadline);
+      default:
+        if (GX.names.has(name)) return await GX.call(name, s, args, deadline);
+        if (GC.names.has(name)) return await GC.call(name, s, args, deadline);
 
     }
     return { error: 'unknown tool' };
@@ -2277,7 +2325,7 @@ async function personalStartupCheck() {
     if (miss.length) console.error('[diag] אישי: בטוקן חסרות הרשאות: ' + miss.join(', ') + '  ➜ להפיק Refresh Token חדש ב-OAuth Playground עם ההרשאות האלה, ולהפעיל Gmail API. הכלים שהרשאתם חסרה יכבו ויגידו זאת בקול');
     else console.log('[diag] אישי: ההרשאות של הטוקן מספיקות (ג׳ימייל, דרייב ושיטס)');
     if (GX.enabled) {
-      const opt = [['calendar', ['calendar', 'calendar.events']], ['contacts.readonly', ['contacts.readonly', 'contacts']], ['tasks', ['tasks']], ['documents', ['documents', 'drive']], ['chat.messages + chat.spaces.readonly', ['chat.messages', 'chat.messages.readonly']]];
+      const opt = [['calendar', ['calendar', 'calendar.events']], ['contacts.readonly', ['contacts.readonly', 'contacts']], ['tasks', ['tasks']], ['documents', ['documents', 'drive']], ['chat.spaces.readonly (גוגל צאט: רשימת צאטים)', ['chat.spaces.readonly', 'chat.spaces']], ['chat.messages (גוגל צאט: קריאה ושליחה)', ['chat.messages']], ['chat.messages.reactions (גוגל צאט: לייקים)', ['chat.messages.reactions', 'chat.messages']]];
       const off = opt.filter(([, any]) => !any.some(x => have.includes(A + x))).map(([n]) => n);
       console.log('[diag] שירותי גוגל נוספים: ' + (off.length ? 'חסרות הרשאות (הכלים האלה כבויים עד שיתווספו): ' + off.join(', ') : 'כל ההרשאות קיימות'));
     }
@@ -2607,7 +2655,7 @@ async function takeMedia(s) {
 // asks the model; when it calls a tool (web_search or play_media) the tool is run and the result is sent back, up to 3 rounds
 async function askModel(sys, contents, deadline, s) {
   const personal = !!(s && s.auth && HAS_PERSONAL);
-  const base = { systemInstruction: { parts: [{ text: (personal ? sys + PERSONAL_HINT + PERSONAL_HINT2 + GX.hint() : sys) + (isAdmin(s) ? ADMIN_HINT : '') + (HAS_PODCAST ? PODCAST_HINT : '') + (MUSIC_ON ? SONG_HINT : '') + (HAS_DRIVE ? DRIVE_PROG_HINT : '') }] } };
+  const base = { systemInstruction: { parts: [{ text: (personal ? sys + PERSONAL_HINT + PERSONAL_HINT2 + GX.hint() + GC.hint() : sys) + (isAdmin(s) ? ADMIN_HINT : '') + (HAS_PODCAST ? PODCAST_HINT : '') + (MUSIC_ON ? SONG_HINT : '') + (HAS_DRIVE ? DRIVE_PROG_HINT : '') }] } };
   const decls = [];
   if (HAS_SEARCH) decls.push(SEARCH_DECL);
   if (HAS_FOUND) decls.push(FOUND_SEARCH_DECL, FOUND_PLAY_DECL);
