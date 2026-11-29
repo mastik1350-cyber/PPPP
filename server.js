@@ -2325,9 +2325,15 @@ async function personalStartupCheck() {
     if (miss.length) console.error('[diag] אישי: בטוקן חסרות הרשאות: ' + miss.join(', ') + '  ➜ להפיק Refresh Token חדש ב-OAuth Playground עם ההרשאות האלה, ולהפעיל Gmail API. הכלים שהרשאתם חסרה יכבו ויגידו זאת בקול');
     else console.log('[diag] אישי: ההרשאות של הטוקן מספיקות (ג׳ימייל, דרייב ושיטס)');
     if (GX.enabled) {
-      const opt = [['calendar', ['calendar', 'calendar.events']], ['contacts.readonly', ['contacts.readonly', 'contacts']], ['tasks', ['tasks']], ['documents', ['documents', 'drive']], ['chat.spaces.readonly (גוגל צאט: רשימת צאטים)', ['chat.spaces.readonly', 'chat.spaces']], ['chat.messages (גוגל צאט: קריאה ושליחה)', ['chat.messages']], ['chat.messages.reactions (גוגל צאט: לייקים)', ['chat.messages.reactions', 'chat.messages']]];
+      const opt = [['calendar', ['calendar', 'calendar.events']], ['contacts.readonly', ['contacts.readonly', 'contacts']], ['tasks', ['tasks']], ['documents', ['documents', 'drive']], ['chat.messages + chat.spaces.readonly', ['chat.messages', 'chat.messages.readonly']]];
       const off = opt.filter(([, any]) => !any.some(x => have.includes(A + x))).map(([n]) => n);
       console.log('[diag] שירותי גוגל נוספים: ' + (off.length ? 'חסרות הרשאות (הכלים האלה כבויים עד שיתווספו): ' + off.join(', ') : 'כל ההרשאות קיימות'));
+    }
+    if (GC.enabled) {
+      const needC = [['chat.spaces.readonly', ['chat.spaces.readonly', 'chat.spaces']], ['chat.messages', ['chat.messages']], ['chat.messages.reactions', ['chat.messages.reactions', 'chat.messages']]];
+      const offC = needC.filter(([, any]) => !any.some(x => have.includes(A + x))).map(([n]) => n);
+      console.log('[diag] גוגל צאט: ' + (offC.length ? 'חסרות הרשאות (הכלים האלה כבויים עד שיתווספו): ' + offC.join(', ') + '  ➜ להפיק Refresh Token חדש עם ההרשאות, ולהפעיל Google Chat API' : 'כל ההרשאות קיימות (רשימת צאטים, קריאה ושליחה, לייקים)'));
+      if (!have.includes(A + 'chat.memberships.readonly') && !have.includes(A + 'chat.memberships')) console.log('[diag] גוגל צאט: חסרה ההרשאה chat.memberships.readonly: שמות של צאטים אישיים ייגזרו מהודעות אחרונות בלבד');
     }
   } catch (e) { console.error('[diag] אישי: בדיקת ההרשאות נכשלה: ' + withHint(String(e.message))); }
 }
