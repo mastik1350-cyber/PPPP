@@ -1,0 +1,217 @@
+'use strict';
+// A real Chrome with a PERSISTENT profile (logged in to a Google account).
+// 1) keeps the login alive (opens youtube.com now and then, so YouTube keeps rotating the cookies inside the browser)
+// 2) exports fresh cookies for yt-dlp to a Netscape file (read by ytCookieArgs in server.js)
+// 3) admin routes: status, and uploading the profile made by the one-time login (see README-BROWSER.md)
+// Controls: BROWSER=off | CHROME_PATH | CHROME_PROFILE_DIR | BROWSER_KEEPALIVE_MIN (30) | BROWSER_EXPORT_MIN (5) | ADMIN_TOKEN (required for the admin routes)
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+const { execFile } = require('child_process');
+
+const PROFILE = process.env.CHROME_PROFILE_DIR || path.join(__dirname, 'chrome-profile');
+const CHROME = process.env.CHROME_PATH || '/usr/bin/google-chrome-stable';
+const LIVE = path.join(os.tmpdir(), 'yt-cookies-live.txt');
+const KEEPALIVE_MS = Math.max(5, parseInt(process.env.BROWSER_KEEPALIVE_MIN, 10) || 30) * 60000;
+const EXPORT_MS = Math.max(1, parseInt(process.env.BROWSER_EXPORT_MIN, 10) || 5) * 60000;
+const LIVE_MAX_AGE_MS = 12 * 3600000;
+const ADMIN = String(process.env.ADMIN_TOKEN || '');
+const OFF = String(process.env.BROWSER || '').trim().toLowerCase() === 'off';
+
+let puppeteer = null;
+try { puppeteer = require('puppeteer-core'); } catch (e) { /* not installed: feature stays off */ }
+const AVAILABLE = !OFF && !!puppeteer && fs.existsSync(CHROME);
+
+let browser = null, launching = null, busy = Promise.resolve();
+const state = { loggedIn: null, lastExport: 0, lastKeepAlive: 0, error: '' };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+// browser jobs run one after the other (one Chrome, small memory)
+const queue = fn => { const run = busy.then(fn, fn); busy = run.catch(() => {}); return run; };
+
+async function launch() {
+  if (browser && browser.connected) return browser;
+  if (launching) return launching;
+  launching = (async () => {
+    fs.mkdirSync(PROFILE, { recursive: true });
+    for (const f of ['SingletonLock', 'SingletonCookie', 'SingletonSocket']) { try { fs.rmSync(path.join(PROFILE, f), { force: true }); } catch (e) {} }
+    const b = await puppeteer.launch({
+      executablePath: CHROME, userDataDir: PROFILE, headless: true,
+      defaultViewport: { width: 1280, height: 800 },
+      handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false,
+      args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--password-store=basic',
+        '--no-first-run', '--no-default-browser-check', '--mute-audio', '--disable-extensions', '--lang=he-IL']
+    });
+    b.on('disconnected', () => { if (browser === b) browser = null; });
+    browser = b;
+    return b;
+  })().finally(() => { launching = null; });
+  return launching;
+}
+async function closeBrowser() {
+  const b = browser; browser = null;
+  if (b) { try { await b.close(); } catch (e) {} }
+}
+
+const WANTED = d => /(^|\.)(youtube\.com|google\.com)$/.test(String(d).replace(/^\./, ''));
+const LOGIN_NAMES = ['SAPISID', '__Secure-3PAPISID', '__Secure-3PSID', 'SID'];
+
+// writes the YouTube/Google cookies of the live browser as a Netscape cookies file (atomic)
+async function exportCookiesNow() {
+  const b = await launch();
+  const page = await b.newPage();
+  try {
+    const cdp = await page.createCDPSession();
+    const { cookies } = await cdp.send('Network.getAllCookies');
+    const mine = cookies.filter(c => WANTED(c.domain));
+    state.loggedIn = mine.some(c => LOGIN_NAMES.includes(c.name) && (c.session || !(c.expires > 0) || c.expires > Date.now() / 1000));
+    const lines = ['# Netscape HTTP Cookie File'];
+    for (const c of mine) {
+      const exp = c.session || !(c.expires > 0) ? 0 : Math.floor(c.expires);
+      lines.push((c.httpOnly ? '#HttpOnly_' : '') + [c.domain, c.domain.startsWith('.') ? 'TRUE' : 'FALSE', c.path || '/', c.secure ? 'TRUE' : 'FALSE', exp, c.name, c.value].join('\t'));
+    }
+    const tmp = LIVE + '.' + process.pid + '.tmp';
+    fs.writeFileSync(tmp, lines.join('\n') + '\n', { mode: 0o600 });
+    fs.renameSync(tmp, LIVE);
+    state.lastExport = Date.now(); state.error = '';
+  } finally { await page.close().catch(() => {}); }
+}
+const exportCookies = () => queue(exportCookiesNow);
+
+// loads youtube.com like a person would (this is what makes YouTube refresh the session cookies), then exports
+async function keepAliveNow() {
+  const b = await launch();
+  const page = await b.newPage();
+  try {
+    await page.goto('https://www.youtube.com/', { waitUntil: 'domcontentloaded', timeout: 45000 });
+    await sleep(8000);
+    state.lastKeepAlive = Date.now();
+  } finally { await page.close().catch(() => {}); }
+  await exportCookiesNow();
+  if (state.loggedIn === false) await autoLoginNow(false);
+}
+const keepAlive = () => queue(keepAliveNow);
+
+
+// ---------- automatic login (a fallback, only when the profile is NOT logged in) ----------
+// GOOGLE_EMAIL, GOOGLE_PASSWORD (Render environment, never in the code) and, for two-step verification, GOOGLE_TOTP_SECRET
+// (the "setup key" shown when you add an authenticator app). Google often stops automated sign-ins with a challenge
+// (captcha, "verify it's you", "this browser may not be secure"): then it stops and writes the reason in the log. It is tried at most once
+// every 6 hours, so the account is not locked by repeated attempts. The uploaded profile (README-BROWSER.md) is the reliable way.
+const G_EMAIL = String(process.env.GOOGLE_EMAIL || '').trim();
+const G_PASS = String(process.env.GOOGLE_PASSWORD || '');
+const G_TOTP = String(process.env.GOOGLE_TOTP_SECRET || '').trim();
+const LOGIN_GAP_MS = 6 * 3600000;
+let lastLoginTry = 0;
+function totp(secret, t) {
+  const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let bits = '';
+  for (const c of secret.replace(/[\s=-]/g, '').toUpperCase()) { const v = A.indexOf(c); if (v >= 0) bits += v.toString(2).padStart(5, '0'); }
+  const bytes = []; for (let i = 0; i + 8 <= bits.length; i += 8) bytes.push(parseInt(bits.slice(i, i + 8), 2));
+  const ctr = Buffer.alloc(8); ctr.writeBigUInt64BE(BigInt(Math.floor((t === undefined ? Date.now() : t) / 30000)));
+  const h = crypto.createHmac('sha1', Buffer.from(bytes)).update(ctr).digest(), o = h[19] & 15;
+  return String((((h[o] & 0x7f) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]) % 1000000).padStart(6, '0');
+}
+async function autoLoginNow(force) {
+  if (!G_EMAIL || !G_PASS) return false;
+  if (!force && Date.now() - lastLoginTry < LOGIN_GAP_MS) return false;
+  lastLoginTry = Date.now();
+  const b = await launch();
+  const page = await b.newPage();
+  const why = m => { console.error('[דפדפן] התחברות אוטומטית נעצרה: ' + m + ' (כתובת: ' + String(page.url()).replace(/[?#].*$/, '').slice(0, 80) + ')'); return false; };
+  try {
+    await page.goto('https://accounts.google.com/ServiceLogin?service=youtube&continue=https://www.youtube.com/', { waitUntil: 'domcontentloaded', timeout: 45000 });
+    const email = await page.waitForSelector('input[type=email], #identifierId', { visible: true, timeout: 15000 }).catch(() => null);
+    if (!email) return why('לא מוצג שדה אימייל');
+    await email.type(G_EMAIL, { delay: 40 });
+    await page.keyboard.press('Enter');
+    const pw = await page.waitForSelector('input[type=password], input[name=Passwd]', { visible: true, timeout: 20000 }).catch(() => null);
+    if (!pw) return why('גוגל לא הציגה שדה סיסמה (בדרך כלל אתגר אבטחה, captcha או דפדפן שנחסם)');
+    await sleep(800);
+    await pw.type(G_PASS, { delay: 40 });
+    await page.keyboard.press('Enter');
+    await sleep(4000);
+    const code = await page.$('input[name=totpPin], input#totpPin, input[type=tel]');
+    if (code) {
+      if (!G_TOTP) return why('גוגל מבקשת קוד אימות ולא הוגדר GOOGLE_TOTP_SECRET');
+      await code.type(totp(G_TOTP), { delay: 40 });
+      await page.keyboard.press('Enter');
+      await sleep(4000);
+    }
+    await page.goto('https://www.youtube.com/', { waitUntil: 'domcontentloaded', timeout: 45000 }).catch(() => {});
+    await sleep(5000);
+  } catch (e) { return why(String(e && e.message || e).slice(0, 120)); }
+  finally { await page.close().catch(() => {}); }
+  await exportCookiesNow();
+  if (state.loggedIn) { console.log('[דפדפן] התחברות אוטומטית הצליחה'); return true; }
+  return why('הסיסמה או הקוד לא התקבלו, או שגוגל דורשת אימות נוסף');
+}
+const autoLogin = force => queue(() => autoLoginNow(force));
+
+// the cookie file for yt-dlp, or null when the browser is off, not logged in, or the file is old
+function liveCookieFile() {
+  if (!AVAILABLE || state.loggedIn !== true) return null;
+  try { return Date.now() - fs.statSync(LIVE).mtimeMs < LIVE_MAX_AGE_MS ? LIVE : null; } catch (e) { return null; }
+}
+
+function status() {
+  const ago = t => (t ? Math.round((Date.now() - t) / 60000) + ' min ago' : 'never');
+  return { available: AVAILABLE, chrome: fs.existsSync(CHROME), puppeteer: !!puppeteer, profile: PROFILE, running: !!(browser && browser.connected),
+    loggedIn: state.loggedIn, autoLogin: !!(G_EMAIL && G_PASS), lastExport: ago(state.lastExport), lastKeepAlive: ago(state.lastKeepAlive), error: state.error };
+}
+
+function start() {
+  if (!AVAILABLE) { console.log('[דפדפן] כבוי (' + (OFF ? 'BROWSER=off' : !puppeteer ? 'puppeteer-core לא מותקן' : 'Chrome לא נמצא ב-' + CHROME) + ')'); return; }
+  const run = (name, fn) => fn().then(() => {
+    if (state.loggedIn === false) console.error('[דפדפן] הפרופיל לא מחובר לחשבון גוגל: לבצע את ההתחברות החד-פעמית (README-BROWSER.md)');
+    else if (name === 'keepAlive') console.log('[דפדפן] מחובר, העוגיות רועננו');
+  }).catch(e => { state.error = String(e && e.message || e).slice(0, 200); console.error('[דפדפן] ' + name + ' נכשל: ' + state.error); });
+  run('keepAlive', keepAlive);
+  setInterval(() => run('export', exportCookies), EXPORT_MS).unref();
+  setInterval(() => run('keepAlive', keepAlive), KEEPALIVE_MS).unref();
+  const bye = () => { closeBrowser().finally(() => process.exit(0)); };
+  process.once('SIGTERM', bye); process.once('SIGINT', bye);
+}
+
+const authed = req => {
+  if (!ADMIN) return false;
+  const a = Buffer.from(String(req.get('x-admin-token') || '')), b = Buffer.from(ADMIN);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+};
+
+function attach(app) {
+  const express = require('express');
+  app.get('/browser/status', (req, res) => {
+    if (!authed(req)) return res.status(403).json({ error: 'ADMIN_TOKEN לא הוגדר או שגוי' });
+    res.json(status());
+  });
+  // tries the automatic login now (needs GOOGLE_EMAIL and GOOGLE_PASSWORD in the environment)
+  app.post('/browser/login', async (req, res) => {
+    if (!authed(req)) return res.status(403).json({ error: 'ADMIN_TOKEN לא הוגדר או שגוי' });
+    if (!AVAILABLE) return res.status(409).json({ error: 'הדפדפן כבוי' });
+    if (!G_EMAIL || !G_PASS) return res.status(409).json({ error: 'GOOGLE_EMAIL או GOOGLE_PASSWORD לא הוגדרו' });
+    try { await autoLogin(true); res.json(status()); } catch (e) { res.status(500).json({ error: String(e && e.message || e).slice(0, 200) }); }
+  });
+  // body: a .tar.gz of the profile folder (made by the one-time login). It replaces the profile and restarts the browser.
+  app.post('/browser/profile', express.raw({ type: () => true, limit: '400mb' }), async (req, res) => {
+    if (!authed(req)) return res.status(403).json({ error: 'ADMIN_TOKEN לא הוגדר או שגוי' });
+    if (!AVAILABLE) return res.status(409).json({ error: 'הדפדפן כבוי' });
+    if (!Buffer.isBuffer(req.body) || req.body.length < 1000) return res.status(400).json({ error: 'לא התקבל קובץ tar.gz' });
+    const tgz = path.join(os.tmpdir(), 'profile-' + crypto.randomBytes(4).toString('hex') + '.tar.gz');
+    try {
+      fs.writeFileSync(tgz, req.body);
+      await queue(async () => {
+        await closeBrowser();
+        fs.rmSync(PROFILE, { recursive: true, force: true });
+        fs.mkdirSync(PROFILE, { recursive: true });
+        await new Promise((ok, no) => execFile('tar', ['-xzf', tgz, '-C', PROFILE, '--no-same-owner'], { timeout: 120000 }, e => (e ? no(e) : ok())));
+      });
+      state.loggedIn = null;
+      await keepAlive();
+      res.json(status());
+    } catch (e) {
+      res.status(500).json({ error: String(e && e.message || e).slice(0, 200) });
+    } finally { fs.rm(tgz, { force: true }, () => {}); }
+  });
+}
+
+module.exports = { totp, start, attach, liveCookieFile, status, exportCookies, keepAlive, launch, queue, available: () => AVAILABLE };

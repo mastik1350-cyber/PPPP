@@ -25,6 +25,8 @@ const { spawn } = require('child_process');
 const { AsyncLocalStorage } = require('async_hooks');
 // ffmpeg comes from the ffmpeg-static package (no system install needed); without it only mp3/wav files can be played
 const FFMPEG = process.env.FFMPEG_PATH || (() => { try { return require('ffmpeg-static'); } catch (e) { return null; } })();
+const browserLive = require('./browser'); // real persistent Chrome (YouTube cookies) and its browsing sessions
+const web = require('./webbrowse');   // browsing by phone, every page goes through RULES
 const app = express();
 app.use(express.urlencoded({ extended: true }));
 
@@ -187,10 +189,12 @@ const TRANSCRIBE_HINT = ' אם השאלה הגיעה כהקלטה קולית, ה
 // detailed answers like Gemini: whatever MAX_WORDS says, the limit is never lower than 500 words
 const MAXW = Math.min(1000, Math.max(500, parseInt(process.env.MAX_WORDS, 10) || 700));
 const EXTRA = String(process.env.EXTRA_INSTRUCTION || '').replace(/\s+/g, ' ').trim().slice(0, 2000);
+// ---------- content RULES: now live in filters.js (the only file with blocking rules) ----------
+const { RULES, VOICE_PROMPT, voiceVerdict } = require('./filters');
 const buildSys = (mode, extra) => 'אתה עוזר קולי בטלפון. ' +
   ' ענה בעברית כמו ג׳מיני: תשובה ארוכה, עשירה ומפורטת, זורמת ורכה לאוזן, בשפה טבעית של דיבור ובפסקאות קצרות. הרחב, הסבר את הרקע, תן דוגמאות, פרטים והקשר, והשלם את התמונה בלי למהר ובלי לקצר. אורך התשובה הוא עד ' + MAXW + ' מילים. רק לברכה או למשפט שיחתי קצר ענה בקצרה. בלי רשימות, בלי כוכביות ובלי סימנים מיוחדים, כך שיהיה נעים להקשיב לה בטלפון. המשתמש יכול לעצור את התשובה בכל רגע בהקשה על מקש ולהמשיך את השיחה, לכן שאלות המשך מתייחסות לתשובה הקודמת שלך. ' +
   (EXTRA ? 'הנחיה כללית מהבעלים: ' + EXTRA + ' ' : '') +
-  (extra ? 'הנחיה לשלוחה הזאת מהבעלים: ' + extra + ' ' : '') + VOICE_CTL + TRANSCRIBE_HINT + (HAS_SEARCH ? SEARCH_HINT : '') + (HAS_FOUND ? FOUND_HINT : '') + (HAS_DRIVE ? DRIVE_HINT : '') + (HAS_MEDIA ? MEDIA_HINT : '');
+  (extra ? 'הנחיה לשלוחה הזאת מהבעלים: ' + extra + ' ' : '') + RULES + VOICE_CTL + TRANSCRIBE_HINT + (web.enabled() ? web.HINT : '') + (HAS_SEARCH ? SEARCH_HINT : '') + (HAS_FOUND ? FOUND_HINT : '') + (HAS_DRIVE ? DRIVE_HINT : '') + (HAS_MEDIA ? MEDIA_HINT : '');
 
 // one entry per Yemot extension: its own character mode, extra instruction and opening message
 let CFG = [];
@@ -432,8 +436,40 @@ const MEDIA_DECL = {
   parameters: { type: 'OBJECT', properties: { file: { type: 'INTEGER', description: 'The number of the file in the list' } }, required: ['file'] }
 };
 
-// voice check removed: every file is allowed (kept as an empty function so the callers keep working)
-async function voiceCheck(input, key, dl) {}
+// ---------- voiceCheck: always on, no switch (see CLAUDE.md) ----------
+// samples of the real sound are heard by the model. A song with a woman's or a girl's voice, or one the check is not sure about,
+// or one the check could not run on, is NOT played ("when in doubt, block"). A file with no voice at all, or men only, is allowed.
+// This is an AI check on the sound itself: it lowers the risk a lot, it is not a guarantee.
+const voiceOk = {};
+async function voiceCheck(input, key, dl) {
+  if (voiceOk[key]) return;
+  const block = why => { const e = new Error('blocked: ' + why); e.blocked = true; return e; };
+  if (!FFMPEG) throw block('no ffmpeg to take samples');
+  let dur = 0;
+  try { await execFileP(FFMPEG, ['-i', input], { timeout: 30000 }); }
+  catch (e) { const m = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(String(e.stderr || '')); if (m) dur = +m[1] * 3600 + +m[2] * 60 + +m[3]; }
+  if (!(dur > 0)) throw block('unknown length');
+  const LEN = 25, starts = dur <= 70 ? [0] : [0.05, 0.4, 0.75].map(p => Math.max(0, Math.min(dur * p, dur - LEN)));
+  const base = path.join(os.tmpdir(), 'vc-' + crypto.randomBytes(5).toString('hex'));
+  const parts = [], files = [];
+  try {
+    for (let i = 0; i < starts.length; i++) {
+      const f = base + '-' + i + '.mp3'; files.push(f);
+      await execFileP(FFMPEG, ['-y', '-ss', String(starts[i]), '-t', String(dur <= 70 ? Math.min(dur, 60) : LEN), '-i', input, '-vn', '-ac', '1', '-ar', '16000', '-b:a', '32k', '-f', 'mp3', f], { timeout: 60000 });
+      parts.push({ text: 'Clip ' + (i + 1) + ':' }, { inlineData: { mimeType: 'audio/mpeg', data: fs.readFileSync(f).toString('base64') } });
+    }
+    parts.push({ text: VOICE_PROMPT });
+    const a = await textGen({ contents: [{ role: 'user', parts }] }, dl);
+    const t = (((((a.candidates || [])[0] || {}).content || {}).parts) || []).map(p => p.text || '').join('');
+    const m = /\{[\s\S]*\}/.exec(t); let j = null; try { j = m && JSON.parse(m[0]); } catch (e) {}
+    const why = voiceVerdict(j); if (why) throw block(why);
+    voiceOk[key] = true;
+  } catch (e) {
+    if (e.blocked || isBudget(e)) throw e;
+    console.error('voiceCheck failed (blocked):', String(e.stderr || e.message).slice(0, 160));
+    throw block('check failed');
+  } finally { for (const f of files) fs.rm(f, { force: true }, () => {}); }
+}
 
 // music for the phone line: keeps only the band a phone carries (cuts rumble and hiss that only blur it),
 // evens out loud and quiet parts and brings it to a steady loudness, so the song is clearer over the call
@@ -555,8 +591,18 @@ async function jamendoSearch(s, query, sort, deadline) {
   return (j.results || []).filter(x => x && x.audio).map(x => ({ title: (String(x.name || '') + (x.artist_name ? ' - ' + x.artist_name : '')).replace(/\s+/g, ' ').trim().slice(0, 100), url: String(x.audio), src: 'jamendo' })).filter(x => x.title);
 }
 // ---------- YouTube through yt-dlp ----------
-let ytCookies = null;
+let ytCookies = null, ytLiveStamp = 0;
 function ytCookieArgs() {
+  // cookies of the live browser (refreshed every few minutes) win over the static cookies.txt
+  try {
+    const lf = browserLive.liveCookieFile();
+    if (lf) {
+      const mt = fs.statSync(lf).mtimeMs;
+      if (!ytCookies || mt > ytLiveStamp) { ytCookies = path.join(os.tmpdir(), 'yt-cookies.txt'); fs.copyFileSync(lf, ytCookies); ytLiveStamp = mt; }
+      return ['--cookies', ytCookies];
+    }
+  } catch (e) {}
+  if (ytLiveStamp) { ytCookies = null; ytLiveStamp = 0; } // the browser stopped giving cookies: go back to cookies.txt
   // a Render secret file named cookies.txt is found here automatically
   let sf = process.env.YOUTUBE_COOKIES_FILE || '';
   if (!sf) { try { const f = fs.readdirSync('/etc/secrets').find(n => /cookie/i.test(n)); if (f) sf = '/etc/secrets/' + f; } catch (e) {} }
@@ -2669,11 +2715,13 @@ async function askModel(sys, contents, deadline, s) {
   if (HAS_MEDIA) decls.push(MEDIA_DECL);
   if (HAS_PODCAST) decls.push(PODCAST_DECL);
   if (MUSIC_ON) decls.push(SONG_DECL);
+  const WEB_ON = web.enabled();
+  if (WEB_ON) decls.push(...web.DECLS);
   if (HAS_DRIVE && (HAS_PODCAST || MUSIC_ON)) decls.push(GEN_DRIVE_DECL);
   if (personal) decls.push(...PERSONAL_DECLS);
   if (!decls.length) return textGen({ ...base, contents }, deadline);
   const tools = [{ functionDeclarations: decls }];
-  for (let i = 0; i < (personal ? 5 : 3); i++) {
+  for (let i = 0; i < (WEB_ON ? 7 : personal ? 5 : 3); i++) {
     const a = await textGen({ ...base, contents, tools }, deadline);
     const cand = (a.candidates || [])[0] || {};
     const fcalls = ((cand.content || {}).parts || []).filter(p => p.functionCall);
@@ -2705,6 +2753,9 @@ async function askModel(sys, contents, deadline, s) {
         out = driveStatus();
       } else if (personal && PERSONAL_NAMES.has(c.functionCall.name)) {
         out = await personalCall(c.functionCall.name, args, s, deadline);
+      } else if (WEB_ON && web.NAMES.has(c.functionCall.name)) {
+        console.log('web:', c.functionCall.name);
+        out = await web.call(c.functionCall.name, args, s, deadline);
       } else if (c.functionCall.name === 'play_found') {
         console.log('play found:', String(args.number));
         out = startFound(s, args.number);
@@ -3306,6 +3357,7 @@ function endCall(id) {
   const old = calls[id];
   if (old && old.r) del(old.r, old.d);
   if (old && old.pl) stopPlayer(old);
+  if (old && old.web) web.close(old).catch(() => {});
   if (old && !old.titled && old.tn >= 1) makeTitle(old); // the end of the call: a conversation that has no title yet gets one
   delete calls[id];
 }
@@ -4192,6 +4244,8 @@ app.get('/selftest', async (req, res) => {
   res.send(out.join('\n'));
 });
 
+web.init({ textGen, isBudget, announce, startFound, RULES, yt: { has: HAS_YT, path: YTDLP, args: () => ytArgs() } });
+browserLive.attach(app);
 app.use((err, req, res, next) => {
   console.error('express', err && err.message);
   if (!res.headersSent) res.type('text/plain').send('id_list_message=t-' + problemSay(undefined, err, 'express'));
@@ -4201,6 +4255,7 @@ process.on('uncaughtException', e => { console.error('uncaughtException', e && e
 
 app.listen(process.env.PORT || 3000, () => {
   console.log('kav-ai up');
+  browserLive.start();
   // one-time configuration report (no secrets are printed)
   const on = x => (x ? 'כן' : 'לא');
   console.log('[diag] הגדרות: gemini-keys ' + KEYS.length + ', tts-keys ' + TTS_KEYS.length + ', groq ' + GROQ_KEYS.length + ', yt-dlp ' + on(HAS_YT) + ', ffmpeg ' + on(FFMPEG) + ', jamendo ' + on(JAMENDO_ID));

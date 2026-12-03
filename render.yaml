@@ -1,15 +1,27 @@
 services:
   - type: web
     name: kav-ai
-    runtime: node
-    plan: free
+    runtime: docker
+    # a persistent disk needs a paid plan. If the server runs out of memory (Chrome + server), move up one plan.
+    plan: starter
     region: frankfurt
-    buildCommand: npm install
-    startCommand: node server.js
+    dockerfilePath: ./Dockerfile
     healthCheckPath: /
+    disk:
+      name: chrome-data
+      mountPath: /data
+      sizeGB: 2
     envVars:
-      - key: NODE_VERSION
-        value: "22"
+      - key: CHROME_PROFILE_DIR
+        value: /data/chrome-profile
+      - key: ADMIN_TOKEN
+        sync: false
+      - key: GOOGLE_EMAIL
+        sync: false
+      - key: GOOGLE_PASSWORD
+        sync: false
+      - key: GOOGLE_TOTP_SECRET
+        sync: false
       - key: TEXT_MODEL
         value: "gemini-3.5-flash-lite"
       - key: TEXT_MODEL_FALLBACK
