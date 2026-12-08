@@ -2720,7 +2720,7 @@ async function askModel(sys, contents, deadline, s) {
   if (HAS_DRIVE && (HAS_PODCAST || MUSIC_ON)) decls.push(GEN_DRIVE_DECL);
   if (personal) decls.push(...PERSONAL_DECLS);
   if (!decls.length) return textGen({ ...base, contents }, deadline);
-  const tools = [{ functionDeclarations: decls }];
+  const tools = [{ functionDeclarations: decls.filter((d, i) => decls.findIndex(x => x.name === d.name) === i) }]; // never send one name twice
   for (let i = 0; i < (WEB_ON ? 7 : personal ? 5 : 3); i++) {
     const a = await textGen({ ...base, contents, tools }, deadline);
     const cand = (a.candidates || [])[0] || {};
@@ -3461,7 +3461,8 @@ async function holdStep(s, id) {
   { const st = statusMsg(s); if (st) return st; }
   if (!s.mediaJob && Date.now() - s.jobT0 > BUDGET + 15000) { s.job = null; return tapAny(s, 't-' + problemSay(s, Object.assign(new Error('turn budget exhausted'), { budget: true }), 'התשובה לא הייתה מוכנה בזמן')); }
   // the music continues where it stopped the last time (an answer or a song cut it), for the whole call
-  if (!s.hold || s.hold.n !== files.length) s.hold = { i: 0, n: files.length };
+  if (!s.hold) s.hold = { i: 0 };
+  s.hold.i %= files.length; // the number of pieces can grow while songs are uploaded: the position is kept
   const msgs = [];
   for (let k = 0; k < HOLD_CHAIN; k++) msgs.push('f-' + SD + '/' + files[(s.hold.i + k) % files.length]);
   s.hold.i = (s.hold.i + HOLD_CHAIN) % files.length;
@@ -3871,10 +3872,11 @@ async function songsFor(ph) {
 }
 
 // cuts an audio or video file into phone-format pieces and uploads them to the songs folder; owner = phone number, or empty for everyone
-async function ingestSong(buf, owner) {
+// fixedId and have: used for the files of assets/hold, so an upload that was cut off continues and nothing is uploaded twice
+async function ingestSong(buf, owner, fixedId, have) {
   if (!SD) throw new Error('SONGS_EXT לא הוגדר');
   if (!FFMPEG) throw new Error('ffmpeg לא זמין בשרת');
-  const id = crypto.randomBytes(3).toString('hex');
+  const id = fixedId || crypto.randomBytes(3).toString('hex');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'song-'));
   const done = [];
   try {
@@ -3890,6 +3892,7 @@ async function ingestSong(buf, owner) {
         const k = next++;
         if (k >= files.length) return;
         const name = base + String(k).padStart(3, '0');
+        if (have && have.has(name)) continue;
         try { await upload(name, fs.readFileSync(path.join(dir, files[k])), dl, SD, 30000); done.push(name); } catch (e) { failed = e; }
       }
     };
@@ -3936,17 +3939,31 @@ async function scanRaw() {
   }
 }
 if (SD) { setTimeout(scanRaw, 20000).unref(); setInterval(scanRaw, 600000).unref(); }
-// assets/hold.mp3 (HOLD_FILE): the background music of the line, uploaded in pieces when the folder has no shared song
+// the waiting music of the line: every audio file in assets/hold (HOLD_DIR), in the order of the file names, and assets/hold.mp3 (HOLD_FILE).
+// the id of a song is its number in that order plus a hash of the file, so after a restart only missing pieces are uploaded
 const HOLD_FILE = process.env.HOLD_FILE || path.join(__dirname, 'assets', 'hold.mp3');
-if (SD && RAW_TOKEN && fs.existsSync(HOLD_FILE)) setTimeout(async () => {
-  try {
-    let shared = [];
-    try { shared = [...(await songList(Date.now() + 10000)).tracks.values()].filter(t => !t.owner); } catch (e) { /* folder not created yet */ }
-    if (shared.length) return console.log('hold music already in', SD);
-    const r = await ingestSong(fs.readFileSync(HOLD_FILE), '');
-    console.log('hold music uploaded to', SD, r.parts, 'pieces');
-  } catch (e) { console.error('hold music upload failed:', String(e.message).slice(0, 150)); }
-}, 8000).unref();
+const HOLD_DIR = process.env.HOLD_DIR || path.join(__dirname, 'assets', 'hold');
+function holdSources() {
+  const list = fs.existsSync(HOLD_DIR) ? fs.readdirSync(HOLD_DIR).filter(f => /\.(mp3|wav|m4a|ogg|aac)$/i.test(f)).sort().map(f => path.join(HOLD_DIR, f)) : [];
+  if (fs.existsSync(HOLD_FILE)) list.push(HOLD_FILE);
+  return list.slice(0, 99);
+}
+async function uploadHoldMusic() {
+  const files = holdSources();
+  for (let i = 0; i < files.length; i++) {
+    const name = path.basename(files[i]);
+    try {
+      const buf = fs.readFileSync(files[i]);
+      const id = String(i + 1).padStart(2, '0') + crypto.createHash('sha1').update(buf).digest('hex').slice(0, 4);
+      let tracks = new Map();
+      try { tracks = (await songList(Date.now() + 10000)).tracks; } catch (e) { /* folder not created yet */ }
+      const t = tracks.get('s' + id);
+      const r = await ingestSong(buf, '', id, t && t.parts);
+      console.log('hold music ready:', name, r.parts, 'pieces');
+    } catch (e) { console.error('hold music upload failed:', name, String(e.message).slice(0, 150)); }
+  }
+}
+if (SD && RAW_TOKEN) setTimeout(uploadHoldMusic, 8000).unref();
 
 // ---------- the page for adding songs ----------
 const songsAuth = req => !!SONGS_PASS && safeEq(String(req.get('x-songs-pass') || ''), SONGS_PASS);
