@@ -209,6 +209,4 @@ https://www.googleapis.com/auth/chat.messages
 
 ובפרויקט בגוגל קלאוד מפעילים את ה-APIs: Gmail, Drive, Sheets, Google Calendar, People, Tasks, Google Docs ו-Google Chat. הרשאה שחסרה לא שוברת כלום: הכלי הזה כבוי והמערכת אומרת בקול מה חסר, ובלוג בהפעלה מופיעה שורה `שירותי גוגל נוספים` עם הרשימה.
 
-הערות: הצ׳אט של גוגל עובד דרך ה-API רק בחשבון Google Workspace. ל-Keep, Photos ו-Meet אין API לחשבון רגיל, ולכן הם לא נתמכים.
-
 </div>
