@@ -194,7 +194,7 @@ const { RULES, VOICE_PROMPT, voiceVerdict } = require('./filters');
 const buildSys = (mode, extra) => 'אתה עוזר קולי בטלפון. ' +
   ' ענה בעברית כמו ג׳מיני: תשובה ארוכה, עשירה ומפורטת, זורמת ורכה לאוזן, בשפה טבעית של דיבור ובפסקאות קצרות. הרחב, הסבר את הרקע, תן דוגמאות, פרטים והקשר, והשלם את התמונה בלי למהר ובלי לקצר. אורך התשובה הוא עד ' + MAXW + ' מילים. רק לברכה או למשפט שיחתי קצר ענה בקצרה. בלי רשימות, בלי כוכביות ובלי סימנים מיוחדים, כך שיהיה נעים להקשיב לה בטלפון. המשתמש יכול לעצור את התשובה בכל רגע בהקשה על מקש ולהמשיך את השיחה, לכן שאלות המשך מתייחסות לתשובה הקודמת שלך. ' +
   (EXTRA ? 'הנחיה כללית מהבעלים: ' + EXTRA + ' ' : '') +
-  (extra ? 'הנחיה לשלוחה הזאת מהבעלים: ' + extra + ' ' : '') + RULES + VOICE_CTL + TRANSCRIBE_HINT + (web.enabled() ? web.HINT : '') + (HAS_SEARCH ? SEARCH_HINT : '') + (HAS_FOUND ? FOUND_HINT : '') + (HAS_DRIVE ? DRIVE_HINT : '') + (HAS_MEDIA ? MEDIA_HINT : '');
+  (extra ? 'הנחיה לשלוחה הזאת מהבעלים: ' + extra + ' ' : '') + RULES + VOICE_CTL + TRANSCRIBE_HINT + (web.enabled() ? web.HINT : '') + (HAS_SEARCH && !web.enabled() ? SEARCH_HINT : '') + (HAS_FOUND ? FOUND_HINT : '') + (HAS_DRIVE ? DRIVE_HINT : '') + (HAS_MEDIA ? MEDIA_HINT : '');
 
 // one entry per Yemot extension: its own character mode, extra instruction and opening message
 let CFG = [];
@@ -2709,7 +2709,7 @@ async function askModel(sys, contents, deadline, s) {
   const personal = !!(s && s.auth && HAS_PERSONAL);
   const base = { systemInstruction: { parts: [{ text: (personal ? sys + PERSONAL_HINT + PERSONAL_HINT2 + GX.hint() + GC.hint() : sys) + (isAdmin(s) ? ADMIN_HINT : '') + (HAS_PODCAST ? PODCAST_HINT : '') + (MUSIC_ON ? SONG_HINT : '') + (HAS_DRIVE ? DRIVE_PROG_HINT : '') }] } };
   const decls = [];
-  if (HAS_SEARCH) decls.push(SEARCH_DECL);
+  if (HAS_SEARCH && !web.enabled()) decls.push(SEARCH_DECL); // the browser has its own web_search; two with one name = Gemini 400
   if (HAS_FOUND) decls.push(FOUND_SEARCH_DECL, FOUND_PLAY_DECL);
   if (HAS_DRIVE) decls.push(DRIVE_SAVE_DECL, DRIVE_STATUS_DECL);
   if (HAS_MEDIA) decls.push(MEDIA_DECL);
@@ -3910,6 +3910,7 @@ async function scanRaw() {
   scanning = true;
   try {
     const l = await songList(Date.now() + 10000);
+    const missing = [];
     for (const name of l.raw) {
       if ((rawFail[name] || 0) > Date.now()) continue;
       try {
@@ -3921,10 +3922,13 @@ async function scanRaw() {
         del(name, SD);
         console.log('song ingested from', name);
       } catch (e) {
-        rawFail[name] = Date.now() + 3600000;
-        console.error('song ingest failed', name, String(e.message).slice(0, 120));
+        const gone = /does not exist/.test(e.message);
+        rawFail[name] = gone ? Infinity : Date.now() + 3600000;
+        if (gone) missing.push(name);
+        else console.error('song ingest failed', name, String(e.message).slice(0, 120));
       }
     }
+    if (missing.length) console.log('[שירים] ' + missing.length + ' קבצים ברשימה של ' + SD + ' לא קיימים להורדה, מדלג עליהם (למשל ' + missing[0] + ')');
   } catch (e) {
     if (!e.quiet) console.error('songs scan failed:', String(e.message).slice(0, 400));
   } finally {
