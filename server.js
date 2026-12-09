@@ -639,6 +639,29 @@ function ytCookieStatus() {
   const exp = live.map(n => found[n]).filter(x => x > 0);
   return { ok: true, text: 'קובץ העוגיות תקין' + (exp.length ? ', התוקף עד ' + new Date(Math.min(...exp) * 1000).toISOString().slice(0, 10) : '') + ' (יוטיוב עדיין יכול לבטל אותן מצידו)' };
 }
+
+// Private, read-only diagnostic: never returns cookie values or file contents.
+app.get('/admin/youtube-cookie-check', (req, res) => {
+  const expected = Buffer.from(String(process.env.ADMIN_TOKEN || ''));
+  const supplied = Buffer.from(String(req.get('x-admin-token') || ''));
+  if (!expected.length || expected.length !== supplied.length || !crypto.timingSafeEqual(expected, supplied)) {
+    return res.status(403).json({ ok: false, error: 'forbidden' });
+  }
+  const browser = browserLive.status();
+  const liveFile = browserLive.liveCookieFile();
+  const cookie = ytCookieStatus();
+  res.json({
+    checkedAt: new Date().toISOString(),
+    ytDlpInstalled: HAS_YT,
+    chromeAvailable: !!browser.available,
+    chromeRunning: !!browser.running,
+    googleLoggedIn: browser.loggedIn === true,
+    lastCookieExport: browser.lastExport,
+    cookieSource: liveFile ? 'live-chrome' : (cookie.ok ? 'fallback-secret-file-or-env' : 'none'),
+    cookiesUsableByYtDlp: !!cookie.ok,
+    cookieCheck: cookie.text
+  });
+});
 // YOUTUBE_PROXY (optional): a proxy for yt-dlp, the usual cure when YouTube blocks the addresses of the server (HTTP 403)
 function ytArgs(noCookies) {
   const px = String(process.env.YOUTUBE_PROXY || '').trim();
