@@ -7,7 +7,7 @@ if [ "$LOGIN_MODE" = "1" ]; then
   sleep 2
   x11vnc -display :99 -forever -nopw -localhost -quiet &
   websockify --web /usr/share/novnc 6080 localhost:5900 &
-  exec google-chrome-stable --no-sandbox --disable-dev-shm-usage \
+  exec "${CHROME_PATH:-/usr/bin/chromium}" --no-sandbox --disable-dev-shm-usage \
     --user-data-dir="${CHROME_PROFILE_DIR:-/data/chrome-profile}" \
     --no-first-run --no-default-browser-check https://accounts.google.com/
 fi
