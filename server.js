@@ -665,7 +665,18 @@ app.get('/admin/youtube-cookie-check', (req, res) => {
 // YOUTUBE_PROXY (optional): a proxy for yt-dlp, the usual cure when YouTube blocks the addresses of the server (HTTP 403)
 function ytArgs(noCookies) {
   const px = String(process.env.YOUTUBE_PROXY || '').trim();
-  return [...(px ? ['--proxy', px] : []), ...(noCookies ? [] : ytCookieArgs())];
+  const pot = String(process.env.YTDLP_POT_PROVIDER_URL || '').trim(); // optional PO-token provider (bgutil-ytdlp-pot-provider); off unless set
+  return [...(px ? ['--proxy', px] : []), ...(pot ? ['--extractor-args', 'youtubepot-bgutilhttp:base_url=' + pot] : []), ...(noCookies ? [] : ytCookieArgs())];
+}
+// after YouTube actively blocks the server's address (not just "no formats"), stop hammering it for a while
+const YT_BLOCK_COOLDOWN_MS = 30 * 60000;
+let ytBlockedUntil = 0;
+function ytCheckBlocked() {
+  const left = ytBlockedUntil - Date.now();
+  if (left > 0) throw new Error('youtube blocked: יוטיוב חסם את כתובת השרת, ממתינים ' + Math.ceil(left / 60000) + ' דקות לפני ניסיון נוסף');
+}
+function ytNoteIfBlocked(text) {
+  if (/Sign in to confirm|not a bot|HTTP Error 429/i.test(String(text || ''))) ytBlockedUntil = Date.now() + YT_BLOCK_COOLDOWN_MS;
 }
 async function ytSearch(query, deadline) {
   const { stdout } = await execFileP(YTDLP, ['ytsearch8:' + query, '--flat-playlist', '-J', '--no-warnings', ...ytArgs()],
@@ -695,10 +706,16 @@ async function ytDownload(url, dir, dl, s, pr) {
   // YouTube often blocks one client from server addresses, so other clients are tried before giving up.
   // android_vr does not support cookies, so it runs without them
   const hasCk = ytCookieArgs().length > 0;
-  const tries = [{ c: '', ck: true }, { c: 'tv,web_safari', ck: true }, { c: 'android_vr', ck: false }]
-    .filter(t => hasCk || t.ck === false || t.c === '');
+  // more player clients tried, in two passes: with cookies first (if any), then the same clients again without —
+  // YouTube often blocks only some clients from a given server address, so the others are worth a try before giving up
+  const YT_CLIENTS = ['', 'android', 'ios', 'tv_simply', 'tv,web_safari', 'android_vr', 'web_embedded', 'mweb'];
+  const tries = [
+    ...(hasCk ? YT_CLIENTS.map(c => ({ c, ck: true })) : []),
+    ...YT_CLIENTS.filter(c => c !== '').map(c => ({ c, ck: false })) // android_vr and some others work without cookies too
+  ];
   let file = '', why = '';
   const whys = [];
+  ytCheckBlocked();
   for (const t of tries) {
     if (dl - Date.now() < 15000) break;
     try {
@@ -714,6 +731,7 @@ async function ytDownload(url, dir, dl, s, pr) {
     } catch (e) {
       why = (e.killed ? 'timed out; ' : '') + String(e.stderr || e.message).replace(/\s+/g, ' ').trim().slice(-300);
       whys.push(why);
+      ytNoteIfBlocked(why);
       console.error('youtube download failed (client ' + (t.c || 'default') + '):', why);
     }
   }
@@ -1007,8 +1025,9 @@ async function ytDownloadVideo(url, dir, dl, job) {
   const left = () => Math.max(5000, dl - Date.now());
   const h = DRIVE_MAX_HEIGHT;
   const fmt = 'bv*[height<=' + h + '][ext=mp4]+ba[ext=m4a]/b[height<=' + h + '][ext=mp4]/bv*[height<=' + h + ']+ba/b[height<=' + h + ']/b';
-  const clients = ytCookieArgs().length ? ['', 'tv,web_safari'] : [''];
+  const clients = ytCookieArgs().length ? ['', 'tv,web_safari', 'android', 'ios'] : ['', 'android_vr', 'web_embedded'];
   let file = '', why = '';
+  ytCheckBlocked();
   for (const c of clients) {
     if (dl - Date.now() < 15000) break;
     try {
@@ -1023,6 +1042,7 @@ async function ytDownloadVideo(url, dir, dl, job) {
       file = '';
     } catch (e) {
       why = (e.killed ? 'timed out; ' : '') + String(e.stderr || e.message).replace(/\s+/g, ' ').trim().slice(-300);
+      ytNoteIfBlocked(why);
       console.error('youtube video download failed (client ' + (c || 'default') + '):', withHint(why));
     }
   }
