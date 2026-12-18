@@ -35,8 +35,11 @@ async function launch() {
   launching = (async () => {
     fs.mkdirSync(PROFILE, { recursive: true });
     for (const f of ['SingletonLock', 'SingletonCookie', 'SingletonSocket']) { try { fs.rmSync(path.join(PROFILE, f), { force: true }); } catch (e) {} }
+    // BROWSER_VIEW=1 runs Chrome with a real window (not headless) into the Xvfb display start.sh sets up,
+    // so it can be watched live over VNC (see scripts/start.sh) — off by default, same headless behavior as before
+    const HEADFUL = String(process.env.BROWSER_VIEW || '').trim() === '1';
     const b = await puppeteer.launch({
-      executablePath: CHROME, userDataDir: PROFILE, headless: true,
+      executablePath: CHROME, userDataDir: PROFILE, headless: !HEADFUL,
       defaultViewport: { width: 1280, height: 800 },
       handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false,
       args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--password-store=basic',
