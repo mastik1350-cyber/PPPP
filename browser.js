@@ -19,6 +19,28 @@ const LIVE_MAX_AGE_MS = 12 * 3600000;
 const ADMIN = String(process.env.ADMIN_TOKEN || '');
 const OFF = String(process.env.BROWSER || '').trim().toLowerCase() === 'off';
 
+// Chrome Remote Desktop (optional): a real, visually-controllable Chrome, paired once via a one-time code from
+// https://remotedesktop.google.com/headless (the code is only valid for under a minute, so it is sent here over
+// this HTTP route the moment it is obtained — there is no interactive shell on Render's free plan to type it into).
+// Uses the SAME chrome-profile directory as the rest of this file, so the session you see over CRD is the same
+// logged-in profile the phone line's own browser uses. On the free plan (no persistent disk) the pairing is lost
+// on every restart, exactly like that profile — this needs doing again each time, same as the profile upload.
+const CRD_HOST_BIN = '/opt/google/chrome-remote-desktop/start-host';
+const CRD_AVAILABLE = fs.existsSync(CRD_HOST_BIN);
+function crdSessionScript() {
+  const f = path.join(os.homedir(), '.chrome-remote-desktop-session');
+  const sh = '#!/bin/sh\nexec ' + CHROME + ' --no-sandbox --disable-dev-shm-usage --start-fullscreen ' +
+    '--user-data-dir="' + PROFILE + '" --no-first-run --no-default-browser-check\n';
+  fs.writeFileSync(f, sh, { mode: 0o755 });
+}
+function crdStatus() {
+  if (!CRD_AVAILABLE) return { available: false };
+  const dir = path.join(os.homedir(), '.config', 'chrome-remote-desktop');
+  let paired = false;
+  try { paired = fs.readdirSync(dir).some(n => /^host#/.test(n)); } catch (e) {}
+  return { available: true, paired };
+}
+
 let puppeteer = null;
 try { puppeteer = require('puppeteer-core'); } catch (e) { /* not installed: feature stays off */ }
 const AVAILABLE = !OFF && !!puppeteer && fs.existsSync(CHROME);
@@ -214,6 +236,34 @@ function attach(app) {
     } catch (e) {
       res.status(500).json({ error: String(e && e.message || e).slice(0, 200) });
     } finally { fs.rm(tgz, { force: true }, () => {}); }
+  });
+  app.get('/browser/crd-status', (req, res) => {
+    if (!authed(req)) return res.status(403).json({ error: 'ADMIN_TOKEN לא הוגדר או שגוי' });
+    res.json(crdStatus());
+  });
+  // body (JSON): { code, pin }. code: the one-time code from https://remotedesktop.google.com/headless
+  // (press "Begin" there, choose the Google account, and copy the code — it expires in under a minute, so
+  // call this route immediately). pin: 6+ digits, chosen here and needed again to connect at remotedesktop.google.com.
+  app.post('/browser/crd-pair', express.json(), async (req, res) => {
+    if (!authed(req)) return res.status(403).json({ error: 'ADMIN_TOKEN לא הוגדר או שגוי' });
+    if (!CRD_AVAILABLE) return res.status(409).json({ error: 'Chrome Remote Desktop לא מותקן בתמונה הזו' });
+    const code = String((req.body || {}).code || '').trim();
+    const pin = String((req.body || {}).pin || '').trim();
+    if (!code) return res.status(400).json({ error: 'חסר code (מ-remotedesktop.google.com/headless)' });
+    if (!/^[0-9]{6,}$/.test(pin)) return res.status(400).json({ error: 'pin חייב להיות לפחות 6 ספרות' });
+    try {
+      crdSessionScript();
+      const { spawn } = require('child_process');
+      const child = spawn(CRD_HOST_BIN,
+        ['--code=' + code, '--redirect-url=https://remotedesktop.google.com/_/oauthredirect',
+         '--name=kav-ai', '--pin=' + pin],
+        { detached: true, stdio: 'ignore', env: { ...process.env, DISPLAY: '' } });
+      child.unref();
+      // the pairing itself takes a few seconds; report back what we can tell quickly, not final success
+      setTimeout(() => res.json({ started: true, next: 'בדוק בעוד כמה שניות עם /browser/crd-status', ...crdStatus() }), 4000);
+    } catch (e) {
+      res.status(500).json({ error: String(e && e.message || e).slice(0, 200) });
+    }
   });
 }
 

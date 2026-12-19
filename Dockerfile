@@ -9,7 +9,20 @@ ENV DEBIAN_FRONTEND=noninteractive \
 # from dl.google.com during the Docker build.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates tar fonts-liberation fonts-noto-core \
-      xvfb x11vnc novnc websockify chromium dbus-x11 \
+      xvfb x11vnc novnc websockify chromium dbus-x11 curl gnupg \
+      pulseaudio pulseaudio-utils \
+ && rm -rf /var/lib/apt/lists/*
+
+# Chrome Remote Desktop (optional, paired via the /browser/crd-pair HTTP route in browser.js — Render's free
+# plan has no interactive shell to run the usual one-time pairing command in). Only Google's own apt repo
+# carries this package, unlike Chromium above. Its own packaged scripts set up PulseAudio's audio-pipe module
+# automatically for a CRD session — that's why pulseaudio is installed above. Audio only reaches you this way
+# through Chrome Remote Desktop itself: the plain VNC view (BROWSER_VIEW/LOGIN_MODE) has no audio at all, since
+# the VNC protocol only ever carries picture, never sound.
+RUN curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor -o /usr/share/keyrings/google-crd.gpg \
+ && echo "deb [signed-by=/usr/share/keyrings/google-crd.gpg] http://dl.google.com/linux/chrome-remote-desktop/deb/ stable main" \
+      > /etc/apt/sources.list.d/chrome-remote-desktop.list \
+ && apt-get update && apt-get install -y --no-install-recommends chrome-remote-desktop \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
