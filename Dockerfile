@@ -9,7 +9,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 # from dl.google.com during the Docker build.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates tar fonts-liberation fonts-noto-core \
-      xvfb x11vnc novnc websockify chromium \
+      xvfb x11vnc novnc websockify chromium dbus-x11 \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
