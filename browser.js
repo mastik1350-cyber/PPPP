@@ -390,14 +390,26 @@ function attach(app) {
 <form id="f"><label>ADMIN_TOKEN של Render</label><input id="t" type="password" autocomplete="off" required>
 <label>קוד החיבור החד־פעמי מ-Google</label><input id="c" autocomplete="off" required>
 <label>בחר PIN של לפחות 6 ספרות</label><input id="p" inputmode="numeric" pattern="[0-9]{6,}" autocomplete="off" required>
-<button id="b" type="submit">חבר את המחשב</button></form><div id="msg" role="status"></div>
+<button id="b" type="submit">חבר את המחשב</button></form><div id="msg" role="status"></div><div id="backup"></div>
 <script>
 const $=id=>document.getElementById(id), msg=$('msg');
 $('f').addEventListener('submit',async e=>{e.preventDefault();$('b').disabled=true;msg.textContent='שולח בקשת חיבור...';
 const token=$('t').value, code=$('c').value, pin=$('p').value;
 try{const r=await fetch('/browser/crd-pair',{method:'POST',headers:{'Content-Type':'application/json','x-admin-token':token},body:JSON.stringify({code,pin}),cache:'no-store'});
 const d=await r.json();msg.textContent=r.ok?'הבקשה נשלחה. בודק את מצב החיבור...':('שגיאה: '+(d.error||r.status));
-if(r.ok){const s=await fetch('/browser/crd-status',{headers:{'x-admin-token':token},cache:'no-store'});const v=await s.json();msg.textContent=v.ready?'שירות CRD ושולחן העבודה פועלים. בדוק אם kav-ai מופיע ברשימת המחשבים.':('הבקשה התקבלה אך החיבור לא מוכן. paired='+v.paired+', daemon='+v.daemonStatus+', display='+v.displayReady+'.');}else{msg.textContent='החיבור נכשל בשלב '+(d.stage||'לא ידוע')+': '+(d.error||r.status)+'\\nמזהה בדיקה: '+(d.requestId||'לא זמין');}
+if(r.ok){
+const s=await fetch('/browser/crd-status',{headers:{'x-admin-token':token},cache:'no-store'});const v=await s.json();
+if(v.ready){
+msg.textContent='החיבור הצליח. כעת שמור גיבוי כדי שהצימוד לא יימחק בפריסה הבאה.';
+const br=await fetch('/browser/crd-backup',{headers:{'x-admin-token':token},cache:'no-store'});const bd=await br.json();
+if(br.ok){
+const note=document.createElement('p');note.textContent='העתק את כל הערך שמתחת. ב-Render הוסף Environment Variable בשם CRD_STATE_B64 והדבק את הערך. הוא מכיל פרטי צימוד סודיים — אל תשלח אותו לאיש.';
+const area=document.createElement('textarea');area.value=bd.value;area.readOnly=true;area.rows=8;area.style.cssText='box-sizing:border-box;width:100%;font:12px monospace;direction:ltr';
+const copy=document.createElement('button');copy.type='button';copy.textContent='העתק גיבוי';copy.onclick=async()=>{try{await navigator.clipboard.writeText(area.value);copy.textContent='הועתק';}catch(_){area.focus();area.select();copy.textContent='סמן והעתק עם Ctrl+C';}};
+$('backup').replaceChildren(note,area,copy);
+}else{msg.textContent+=' יצירת הגיבוי נכשלה: '+(bd.error||br.status);}
+}else{msg.textContent='הבקשה התקבלה אך החיבור לא מוכן. paired='+v.paired+', daemon='+v.daemonStatus+', display='+v.displayReady+'.';}
+}else{msg.textContent='החיבור נכשל בשלב '+(d.stage||'לא ידוע')+': '+(d.error||r.status)+'\\nמזהה בדיקה: '+(d.requestId||'לא זמין');}
 }catch(_){msg.textContent='לא ניתן ליצור קשר עם השרת. נסה שוב.'}
 $('c').value='';$('p').value='';$('t').value='';$('b').disabled=false;
 });
