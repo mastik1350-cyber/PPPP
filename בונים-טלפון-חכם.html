@@ -149,7 +149,7 @@ OL(['פותחים את <b>קו-AI-קוד-מעודכן.zip</b> ואז Extract All
 'שם: <b>my-kav-ai</b> (באנגלית!) ואז <b>Create repository</b>'+SHOTS([['gh_name','כותבים את השם.'],['gh_name_err','בעברית לא מתקבל.'],['gh_create','הכפתור הירוק בתחתית.']]),
 'לוחצים <b>uploading an existing file</b>'+SHOTS([['gh_empty','הקישור הכחול בתיבה.']]),
 'בוחרים <b>את כל הקבצים שבתוך התיקייה</b> (Ctrl+A) וגוררים. ואז <b>Commit changes</b>'+SHOTS([['gh_upload','גוררים לאזור הגדול ואז Commit changes.']]),
-'מעתיקים את כתובת המאגר שנוצר (מתחילה ב-https://github.com/) ומדביקים כאן: '+field('repoUrl','קישור למאגר GitHub האישי שלכם','https://github.com/your-name/my-kav-ai')+'<div class="warn" id="repoWarn" style="display:none">הכתובת אינה תקינה. העתיקו את כתובת המאגר המלאה משורת הכתובת בדפדפן.</div><p class="sm">מכאן והלאה המדריך יקשר רק למאגר האישי שלכם, שאליו העליתם את הקבצים שקיבלתם.</p>'])+
+'מעתיקים את כתובת המאגר שנוצר (מתחילה ב-https://github.com/) ומדביקים כאן: '+field('repoUrl','קישור למאגר GitHub האישי שלכם','https://github.com/your-name/my-kav-ai')+'<div class="warn" id="repoWarn" style="display:none">הכתובת אינה תקינה. העתיקו את כתובת המאגר המלאה משורת הכתובת בדפדפן.</div><div class="warn">לא לוחצים Fork ולא משתמשים במאגר של מי שסיפק לכם את הקבצים. כל אחד יוצר Repository חדש משלו ומעלה אליו את כל הקבצים שקיבל.</div><p class="sm">מכאן והלאה המדריך יקשר רק למאגר האישי שלכם, שאליו העליתם את הקבצים שקיבלתם.</p>'])+
 OK('רואים ברשימה את server.js ו-package.json.'))},
 
 function(){return pg('☁️','יוצרים שירות ב-Render','Render מריץ את השרת כל היום.',
