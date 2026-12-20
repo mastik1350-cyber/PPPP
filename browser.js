@@ -356,9 +356,16 @@ function start() {
       process.env.BROWSER_VIEW = previousBrowserView || '';
       crdLog('pairing_restore_failed', { message: String(e && e.message || e).slice(0, 300) });
     }
-    run('keepAlive', keepAlive);
-    setInterval(() => run('export', exportCookies), EXPORT_MS).unref();
-    setInterval(() => run('keepAlive', keepAlive), KEEPALIVE_MS).unref();
+    // Keep the shared desktop responsive: do not navigate background tabs or
+    // run periodic browser jobs while the user is actively using this Chrome.
+    // Chrome is started once on the shared profile/display and stays available.
+    try {
+      await launch();
+      console.log('[דפדפן] Chrome הופעל ללא משימות רקע מתוזמנות');
+    } catch (e) {
+      state.error = String(e && e.message || e).slice(0, 200);
+      console.error('[דפדפן] הפעלת Chrome נכשלה: ' + state.error);
+    }
   };
   boot();
   const bye = () => { closeBrowser().finally(() => process.exit(0)); };
