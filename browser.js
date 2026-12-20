@@ -212,10 +212,10 @@ async function launch() {
     const HEADFUL = String(process.env.BROWSER_VIEW || '').trim() === '1';
     const b = await puppeteer.launch({
       executablePath: CHROME, userDataDir: PROFILE, headless: !HEADFUL,
-      defaultViewport: { width: 1024, height: 640 },
+      defaultViewport: { width: 800, height: 500 },
       handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false,
       args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--password-store=basic',
-        '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking',
+        '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', '--renderer-process-limit=3', '--process-per-site',
         '--disable-default-apps', '--disable-notifications', '--disable-breakpad',
         '--disable-features=MediaRouter,Translate', '--lang=he-IL']
     });
