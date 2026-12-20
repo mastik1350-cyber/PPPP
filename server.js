@@ -687,7 +687,7 @@ async function ytSearch(query, deadline) {
     .filter(x => x.title).slice(0, 6);
 }
 // at startup: fetches YouTube's challenge solver once (it is cached), so the first song of a call is not slowed by it
-if (HAS_YT) setTimeout(async () => {
+if (HAS_YT && String(process.env.YT_STARTUP_WARMUP || '').trim() === '1') setTimeout(async () => {
   { const cs = ytCookieStatus(); (cs.ok ? console.log : console.error)('[עוגיות] ' + cs.text); }
   try { const u = await execFileP(YTDLP, ['-U'], { timeout: 60000 }); console.log('yt-dlp update:', String(u.stdout || '').replace(/\s+/g, ' ').trim().slice(-120)); }
   catch (e) { console.error('yt-dlp update skipped:', String(e.stderr || e.message).replace(/\s+/g, ' ').slice(-120)); }
@@ -700,6 +700,7 @@ if (HAS_YT) setTimeout(async () => {
       if (/Sign in|not a bot|cookies|403|Forbidden/i.test(msg)) console.error('[שגיאת עוגיות] יוטיוב דחה את העוגיות (גם אם התוקף בקובץ עוד לא עבר). לייצא cookies.txt חדש: חלון גלישה בסתר, חשבון נפרד, להיכנס ליוטיוב, לפתוח youtube.com/robots.txt באותה לשונית, לייצא, לסגור את החלון, להחליף את ה-Secret File ברנדר ולהפעיל מחדש');
     });
 }, 3000).unref();
+else if (HAS_YT) console.log('[YouTube] warm-up בהפעלה כבוי; יתבצע רק לפי צורך');
 // downloads the audio of one video into dir and returns the file path
 async function ytDownload(url, dir, dl, s, pr) {
   const left = () => Math.max(5000, dl - Date.now());
