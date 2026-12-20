@@ -26,19 +26,52 @@ const OFF = String(process.env.BROWSER || '').trim().toLowerCase() === 'off';
 // logged-in profile the phone line's own browser uses. On the free plan (no persistent disk) the pairing is lost
 // on every restart, exactly like that profile — this needs doing again each time, same as the profile upload.
 const CRD_HOST_BIN = '/opt/google/chrome-remote-desktop/start-host';
-const CRD_AVAILABLE = fs.existsSync(CRD_HOST_BIN);
+const CRD_SESSION_BIN = '/opt/google/chrome-remote-desktop/chrome-remote-desktop';
+const CRD_USER = 'crd';
+const CRD_HOME = '/home/crd';
+const CRD_DISPLAY = ':20';
+const CRD_AVAILABLE = fs.existsSync(CRD_HOST_BIN) && fs.existsSync(CRD_SESSION_BIN) && fs.existsSync('/usr/bin/sudo');
 function crdSessionScript() {
-  const f = path.join(os.homedir(), '.chrome-remote-desktop-session');
-  const sh = '#!/bin/sh\nexec ' + CHROME + ' --no-sandbox --disable-dev-shm-usage --start-fullscreen ' +
-    '--user-data-dir="' + PROFILE + '" --no-first-run --no-default-browser-check\n';
+  const f = path.join(CRD_HOME, '.chrome-remote-desktop-session');
+  fs.mkdirSync(path.join(CRD_HOME, '.config'), { recursive: true });
+  const sh = '#!/bin/sh\nset -eu\nxhost +SI:localuser:root >/dev/null 2>&1 || true\nexec /usr/bin/openbox-session\n';
   fs.writeFileSync(f, sh, { mode: 0o755 });
+  fs.chownSync(f, 10001, 10001);
 }
 function crdStatus() {
   if (!CRD_AVAILABLE) return { available: false };
-  const dir = path.join(os.homedir(), '.config', 'chrome-remote-desktop');
+  const dir = path.join(CRD_HOME, '.config', 'chrome-remote-desktop');
   let paired = false;
   try { paired = fs.readdirSync(dir).some(n => /^host#/.test(n)); } catch (e) {}
-  return { available: true, paired };
+  return { available: true, paired, displayReady: fs.existsSync('/tmp/.X11-unix/X20') };
+}
+function waitForCrdDisplay(timeoutMs = 60000) {
+  const deadline = Date.now() + timeoutMs;
+  return new Promise(resolve => {
+    const check = () => execFile('/usr/bin/xdpyinfo', ['-display', CRD_DISPLAY], { timeout: 2500 }, err => {
+      if (!err) return resolve(true);
+      if (Date.now() >= deadline) return resolve(false);
+      setTimeout(check, 1000);
+    });
+    check();
+  });
+}
+function startCrdHost() {
+  const { spawn } = require('child_process');
+  const log = '/tmp/crd-host.log';
+  const fd = fs.openSync(log, 'a', 0o600);
+  const child = spawn('/usr/bin/sudo',
+    ['-u', CRD_USER, '-H', 'env', 'HOME=' + CRD_HOME, 'DISPLAY=',
+      'XDG_SESSION_CLASS=user', 'XDG_SESSION_TYPE=x11',
+      'CHROME_REMOTE_DESKTOP_USE_XVFB=1',
+      'CHROME_REMOTE_DESKTOP_DEFAULT_DESKTOP_SIZES=1280x800',
+      CRD_SESSION_BIN, '--start', '--child-process', '--new-session', '--foreground'],
+    { detached: true, stdio: ['ignore', fd, fd], env: { ...process.env, DISPLAY: '' } });
+  child.on('error', e => {
+    try { fs.appendFileSync(log, '\\nCRD launch error: ' + String(e.message || e)); } catch (_) {}
+  });
+  child.unref();
+  try { fs.closeSync(fd); } catch (_) {}
 }
 
 let puppeteer = null;
@@ -274,18 +307,46 @@ $('c').value='';$('p').value='';$('t').value='';$('b').disabled=false;
     const pin = String((req.body || {}).pin || '').trim();
     if (!code) return res.status(400).json({ error: 'חסר code (מ-remotedesktop.google.com/headless)' });
     if (!/^[0-9]{6,}$/.test(pin)) return res.status(400).json({ error: 'pin חייב להיות לפחות 6 ספרות' });
+    const previousDisplay = process.env.DISPLAY;
+    const previousBrowserView = process.env.BROWSER_VIEW;
     try {
       crdSessionScript();
-      const { spawn } = require('child_process');
-      const child = spawn(CRD_HOST_BIN,
-        ['--code=' + code, '--redirect-url=https://remotedesktop.google.com/_/oauthredirect',
-         '--name=kav-ai', '--pin=' + pin],
-        { detached: true, stdio: 'ignore', env: { ...process.env, DISPLAY: '' } });
-      child.unref();
-      // the pairing itself takes a few seconds; report back what we can tell quickly, not final success
-      setTimeout(() => res.json({ started: true, next: 'בדוק בעוד כמה שניות עם /browser/crd-status', ...crdStatus() }), 4000);
+      // Register as the unprivileged CRD user. --no-start writes the host config
+      // but deliberately skips the systemd step; we start the host below in
+      // Chromium's supported --child-process mode instead.
+      await queue(async () => { await closeBrowser(); });
+      const output = await new Promise((resolve, reject) => {
+        execFile('/usr/bin/sudo',
+          ['-u', CRD_USER, '-H', 'env', 'HOME=' + CRD_HOME, 'DISPLAY=',
+            CRD_HOST_BIN,
+            '--code=' + code,
+            '--redirect-url=https://remotedesktop.google.com/_/oauthredirect',
+            '--name=kav-ai', '--pin=' + pin,
+            '--host-type=single-process', '--no-start'],
+          { timeout: 120000, maxBuffer: 2 * 1024 * 1024, env: { ...process.env, DISPLAY: '' } },
+          (err, stdout, stderr) => {
+            const text = (String(stdout || '') + '\\n' + String(stderr || ''))
+              .split(code).join('[redacted]').split(pin).join('[redacted]').trim();
+            if (err) return reject(new Error(text.slice(-1400) || String(err.message || err)));
+            resolve(text);
+          });
+      });
+      if (!crdStatus().paired) throw new Error(output || 'Chrome Remote Desktop did not create a host configuration');
+      startCrdHost();
+      if (!(await waitForCrdDisplay(60000))) {
+        let log = '';
+        try { log = fs.readFileSync('/tmp/crd-host.log', 'utf8').slice(-1400); } catch (_) {}
+        throw new Error('ההרשמה נשמרה אך שולחן העבודה לא עלה: ' + log);
+      }
+      process.env.DISPLAY = CRD_DISPLAY;
+      process.env.BROWSER_VIEW = '1';
+      const b = await launch();
+      res.json({ ...crdStatus(), browserVisible: !!(b && b.connected), output });
     } catch (e) {
-      res.status(500).json({ error: String(e && e.message || e).slice(0, 200) });
+      process.env.DISPLAY = previousDisplay || '';
+      process.env.BROWSER_VIEW = previousBrowserView || '';
+      try { await launch(); } catch (_) {}
+      res.status(500).json({ ...crdStatus(), error: String(e && e.message || e).slice(0, 1800) });
     }
   });
 }
