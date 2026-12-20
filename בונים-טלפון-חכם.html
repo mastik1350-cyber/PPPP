@@ -78,13 +78,15 @@ button:active{transform:translateY(4px);box-shadow:0 1px 0 rgba(0,0,0,.18)}
 <div id="stage"></div>
 </div>
 <script>
-var S={i:0,done:{},svc:'',hx:'9',sys:'',pw:'',k1:'',k2:'',gq:'',gid:'',gsec:'',grt:'',pin:'',ph:'',backupKey:'',sheetLink:''};
+var S={i:0,done:{},svc:'',repoUrl:'',hx:'9',sys:'',pw:'',k1:'',k2:'',gq:'',gid:'',gsec:'',grt:'',pin:'',ph:'',backupKey:'',sheetLink:''};
 var TOTAL=12;
-try{var sv=JSON.parse(localStorage.getItem('kavwiz4')||'{}');if(sv.i>=0){S.i=sv.i;S.done=sv.done||{};S.svc=sv.svc||'';S.sheetLink=sv.sheetLink||''}}catch(e){}
-function save(){try{localStorage.setItem('kavwiz4',JSON.stringify({i:S.i,done:S.done,svc:S.svc,sheetLink:S.sheetLink}))}catch(e){}}
+try{var sv=JSON.parse(localStorage.getItem('kavwiz4')||'{}');if(sv.i>=0){S.i=sv.i;S.done=sv.done||{};S.svc=sv.svc||'';S.repoUrl=sv.repoUrl||'';S.sheetLink=sv.sheetLink||''}}catch(e){}
+function save(){try{localStorage.setItem('kavwiz4',JSON.stringify({i:S.i,done:S.done,svc:S.svc,repoUrl:S.repoUrl,sheetLink:S.sheetLink}))}catch(e){}}
 var ICON=['🏠','🔑','🐙','☁️','📝','🔌','☎️','🧰','🎫','🔐','🗂️','🖥️','🎉'];
 var $=function(i){return document.getElementById(i)};
 function url(p){return 'https://'+(S.svc||'your-service-name')+'.onrender.com'+p}
+function repoBase(){var u=String(S.repoUrl||'').trim().replace(/\.git$/,'').replace(/\/+$/,'');return /^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(u)?u:''}
+function repoAction(p,t){var u=repoBase();return L(u?u+p:'https://github.com/new',t)}
 function esc(t){return String(t).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function code(t,a){return '<div class="code pad"><button onclick="cp(this)">📋 העתק</button><span '+(a||'')+'>'+esc(t)+'</span></div>'}
 function cp(b){var t=b.nextSibling.textContent;function ok(){b.textContent='✔ הועתק!';setTimeout(function(){b.textContent='📋 העתק'},1500)}
@@ -112,7 +114,7 @@ var f=$('env');if(f)f.textContent=envText();
 var g=$('env2');if(g)g.textContent=envGoogle();var bk=$('backupenv');if(bk)bk.textContent=envBackup();
 var c1=$('cid');if(c1)c1.textContent=S.gid||'ה-Client-ID';var c2=$('csec');if(c2)c2.textContent=S.gsec||'ה-Client-secret';
 var w=$('grtwarn');if(w)w.style.display=/^4\//.test(S.grt)?'block':'none';
-var w2=$('gidwarn');if(w2)w2.style.display=(S.gid&&!/\.apps\.googleusercontent\.com$/.test(S.gid))?'block':'none';
+var w2=$('gidwarn');if(w2)w2.style.display=(S.gid&&!/\.apps\.googleusercontent\.com$/.test(S.gid))?'block':'none';var rw=$('repoWarn');if(rw)rw.style.display=(S.repoUrl&&!repoBase())?'block':'none';
 document.querySelectorAll('[data-ini]').forEach(function(x){x.textContent=ini(x.getAttribute('data-ini'))});
 document.querySelectorAll('[data-h]').forEach(function(x){x.href=url(x.getAttribute('data-h'))});
 var q=$('svcurl');if(q)q.textContent=url('')}
@@ -146,7 +148,8 @@ OL(['פותחים את <b>קו-AI-קוד-מעודכן.zip</b> ואז Extract All
 'פותחים '+L('https://github.com/new','Repository חדש')+SHOTS([['gh_menu','או: + בפינה ואז New repository.']]),
 'שם: <b>my-kav-ai</b> (באנגלית!) ואז <b>Create repository</b>'+SHOTS([['gh_name','כותבים את השם.'],['gh_name_err','בעברית לא מתקבל.'],['gh_create','הכפתור הירוק בתחתית.']]),
 'לוחצים <b>uploading an existing file</b>'+SHOTS([['gh_empty','הקישור הכחול בתיבה.']]),
-'בוחרים <b>את כל הקבצים שבתוך התיקייה</b> (Ctrl+A) וגוררים. ואז <b>Commit changes</b>'+SHOTS([['gh_upload','גוררים לאזור הגדול ואז Commit changes.']])])+
+'בוחרים <b>את כל הקבצים שבתוך התיקייה</b> (Ctrl+A) וגוררים. ואז <b>Commit changes</b>'+SHOTS([['gh_upload','גוררים לאזור הגדול ואז Commit changes.']]),
+'מעתיקים את כתובת המאגר שנוצר (מתחילה ב-https://github.com/) ומדביקים כאן: '+field('repoUrl','קישור למאגר GitHub האישי שלכם','https://github.com/your-name/my-kav-ai')+'<div class="warn" id="repoWarn" style="display:none">הכתובת אינה תקינה. העתיקו את כתובת המאגר המלאה משורת הכתובת בדפדפן.</div><p class="sm">מכאן והלאה המדריך יקשר רק למאגר האישי שלכם, שאליו העליתם את הקבצים שקיבלתם.</p>'])+
 OK('רואים ברשימה את server.js ו-package.json.'))},
 
 function(){return pg('☁️','יוצרים שירות ב-Render','Render מריץ את השרת כל היום.',
@@ -194,12 +197,12 @@ OK('ב-Logs של Render מחפשים [diag] ורואים “אישי: פעיל�
 function(){return pg('🗂️','שומרים את פרופיל Chrome','הדפדפן לא צריך להישאר פתוח. שומרים את הפרופיל באופן מוצפן כדי שאפשר יהיה להחזיר אותו אחרי הפעלה מחדש.',
 '<p class="flow">🖥️ Chrome → 🔐 הצפנה → ☁️ Google Drive → 🔄 שחזור אוטומטי</p>'+
 OL([
-'ב-Render פותחים את השירות kav-ai ובודקים שהענף שמחובר אליו הוא <b>persist-crd-state-live</b>. השירות מוגדר עם Auto Deploy כבוי, לכן בהמשך צריך להפעיל פריסה ידנית.',
+'ב-Render פותחים את השירות האישי שיצרתם ובודקים שהוא מחובר למאגר GitHub שלכם ולענף שבו העליתם את הקבצים (בדרך כלל <b>main</b>). אין להשתמש במאגר או בשירות של מי שסיפק לכם את הקבצים.',
 'ודאו שב-Render כבר קיימים GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET ו-GOOGLE_REFRESH_TOKEN, ושהרשאת Drive נבחרה במסך ההרשאות בשלב Google הקודם.',
 'יוצרים מפתח הצפנה פרטי. לחצו על הכפתור פעם אחת. המפתח נוצר במחשב שלכם ואינו נשלח מכאן לשום מקום:',
 '<button type="button" class="go" onclick="genBackupKey()">🎲 צור מפתח הצפנה</button>'+code(envBackup(),'id="backupenv"'),
 'ב-Render פותחים Environment ומוסיפים את שתי השורות מהתיבה. לא מוחקים את המשתנים שכבר קיימים.',
-'שומרים את המשתנים, ואז בוחרים Manual Deploy ← Deploy latest commit. ממתינים עד שהסטטוס Live. לאחר מכן פותחים את Render Logs ומחפשים שורה שמתחילה ב-[אחסון].'
+'שומרים את המשתנים. אם Auto Deploy פעיל, ממתינים לפריסה האוטומטית עד Live; אם הוא כבוי, בוחרים Manual Deploy ← Deploy latest commit. לאחר מכן פותחים Render Logs ומחפשים שורה שמתחילה ב-[אחסון].'
 ])+
 '<div class="warn">שמרו את PROFILE_BACKUP_KEY במקום פרטי ובטוח. בלי המפתח הזה אי אפשר לשחזר גיבויים קיימים. אין לשלוח אותו לאיש ואין להכניס אותו ל-GitHub.</div>'+
 '<div class="warn">בהפעלה הראשונה שבה מתקינים את מנגנון הגיבוי, הפרופיל הישן שנמצא רק באחסון הזמני של Render עלול להימחק בפריסה. אם Chrome כבר מחובר לחשבון, ייתכן שתצטרכו להתחבר אליו מחדש פעם אחת לאחר הפריסה. מהגיבוי הראשון ואילך הפרופיל יישמר בענן.</div>'+
@@ -213,10 +216,10 @@ field('sheetLink','קישור לגיליון מעקב (רשות)','https://docs.
 function(){return pg('🖥️','מחברים Chrome Desktop','מחברים את שולחן העבודה של Render לחשבון Chrome Remote Desktop שלכם.',
 '<p class="flow">🔑 קוד חד־פעמי → ⚙️ GitHub Actions → ☁️ Render → 🖥️ Chrome Desktop</p>'+
 OL([
-'ב-Render פותחים Environment ומעתיקים את הערך של ADMIN_TOKEN. לא שולחים אותו בצ׳אט.',
-'ב-GitHub פותחים '+L('https://github.com/mastik1350-cyber/PPPP/settings/secrets/actions','Settings → Secrets and variables → Actions')+' ומוסיפים שני Repository secrets: <b>ADMIN_TOKEN</b> (הערך שהעתקתם מ-Render) ו-<b>CRD_PIN</b> (PIN פרטי בן 6 ספרות או יותר).',
+'ב-Render פותחים את השירות האישי שלכם, נכנסים ל-Environment ומעתיקים את ADMIN_TOKEN. לא שולחים אותו בצ׳אט.',
+'ב-GitHub פותחים את '+repoAction('/settings/secrets/actions','הגדרות המאגר האישי → Secrets and variables → Actions')+' ומוסיפים שני Repository secrets: <b>ADMIN_TOKEN</b> (הערך שהעתקתם מה-Render האישי שלכם) ו-<b>CRD_PIN</b> (PIN פרטי בן 6 ספרות או יותר).',
 'פותחים '+L('https://remotedesktop.google.com/headless','Chrome Remote Desktop – Set up via SSH')+' ומתחילים הגדרת מחשב חדש. מעתיקים רק את הקוד שמופיע אחרי --code=; לא מעתיקים את כל הפקודה ולא שולחים את הקוד לאיש.',
-'מיד לאחר יצירת הקוד פותחים את '+L('https://github.com/mastik1350-cyber/PPPP/actions/workflows/connect-crd.yml','GitHub Actions – Connect Chrome Remote Desktop')+'. לוחצים Run workflow, מדביקים את הקוד בשדה crd_code ומפעילים.',
+'מיד לאחר יצירת הקוד פותחים את '+repoAction('/actions/workflows/connect-crd.yml','GitHub Actions במאגר האישי – Connect Chrome Remote Desktop')+'. לוחצים Run workflow, מדביקים את הקוד בשדה crd_code ומפעילים. הקישור ייפתח במאגר שהזנתם בשלב GitHub.',
 'בסיום פותחים '+L('https://remotedesktop.google.com/access','Chrome Remote Desktop – My computers')+' ובוחרים במחשב בשם <b>kav-ai</b>. מזינים את ה-PIN שקבעתם.'
 ])+
 OK('כשחיבור Chrome Desktop מוכן, אפשר לראות ולשלוט בדפדפן המרוחק. פרטי הצימוד ייכללו בגיבוי המוצפן ל-Google Drive.')+
