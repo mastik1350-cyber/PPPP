@@ -98,7 +98,7 @@ async function launch() {
       defaultViewport: { width: 1280, height: 800 },
       handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false,
       args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--password-store=basic',
-        '--no-first-run', '--no-default-browser-check', '--mute-audio', '--disable-extensions', '--lang=he-IL']
+        '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--lang=he-IL']
     });
     b.on('disconnected', () => { if (browser === b) browser = null; });
     browser = b;
@@ -322,6 +322,7 @@ $('c').value='';$('p').value='';$('t').value='';$('b').disabled=false;
     } finally { fs.rm(tgz, { force: true }, () => {}); }
   });
   app.get('/browser/crd-backup', (req, res) => {
+    res.set({ 'Cache-Control': 'no-store, max-age=0', 'Pragma': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
     if (!authed(req)) return res.status(403).json({ error: 'ADMIN_TOKEN לא הוגדר או שגוי' });
     if (!crdStatus().paired) return res.status(409).json({ error: 'המחשב עדיין לא מצומד' });
     const tgz = path.join(os.tmpdir(), 'crd-backup-' + crypto.randomBytes(6).toString('hex') + '.tar.gz');
