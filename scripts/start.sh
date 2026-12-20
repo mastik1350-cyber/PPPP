@@ -6,11 +6,15 @@ CRD_HOME="/home/crd"
 CRD_CONFIG_DIR="$CRD_HOME/.config/chrome-remote-desktop"
 CRD_SESSION_BIN="/opt/google/chrome-remote-desktop/chrome-remote-desktop"
 
-# Forward Chrome Remote Desktop's own diagnostics to Render logs.
-: > /tmp/crd-host.log
-tail -n 0 -F /tmp/crd-host.log &
-
 mkdir -p "$PROFILE" "$CRD_CONFIG_DIR"
+
+# Chrome (both our own Puppeteer-controlled one and CRD's own session) wants the SYSTEM D-Bus, not just a
+# per-process session bus — without it, every headful Chrome launch fails with "Failed to connect to socket
+# /run/dbus/system_bus_socket". There is no init system here to start this automatically, so it is started by
+# hand, once, before anything that might need it. "|| true" so a failure here never takes the whole script down.
+mkdir -p /run/dbus
+dbus-daemon --system --fork >/tmp/dbus-system.log 2>&1 || echo "[dbus] system bus did not start; see /tmp/dbus-system.log" >&2
+
 cat > "$CRD_HOME/.chrome-remote-desktop-session" <<'EOF'
 #!/bin/sh
 set -eu
