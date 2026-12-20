@@ -42,7 +42,7 @@ const CRD_CONFIG_DIR = path.join(CRD_HOME, '.config', 'chrome-remote-desktop');
 
 function crdConfigPath() {
   try {
-    const name = fs.readdirSync(CRD_CONFIG_DIR).filter(n => /^host#.+\\.json$/.test(n)).sort()[0];
+    const name = fs.readdirSync(CRD_CONFIG_DIR).filter(n => /^host#.+\.json$/.test(n)).sort()[0];
     return name ? path.join(CRD_CONFIG_DIR, name) : null;
   } catch (_) { return null; }
 }
@@ -61,8 +61,8 @@ function memorySnapshot() {
     uptimeSeconds: Math.round(process.uptime()),
     rssMiB: Math.round(mem.rss / 1048576),
     heapUsedMiB: Math.round(mem.heapUsed / 1048576),
-    cgroupCurrentMiB: current && /^\\d+$/.test(current) ? Math.round(Number(current) / 1048576) : null,
-    cgroupLimitMiB: limit && /^\\d+$/.test(limit) ? Math.round(Number(limit) / 1048576) : null
+    cgroupCurrentMiB: current && /^\d+$/.test(current) ? Math.round(Number(current) / 1048576) : null,
+    cgroupLimitMiB: limit && /^\d+$/.test(limit) ? Math.round(Number(limit) / 1048576) : null
   };
 }
 
