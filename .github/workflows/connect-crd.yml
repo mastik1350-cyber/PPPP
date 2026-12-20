@@ -7,25 +7,36 @@ on:
         description: "קוד Google החד-פעמי — רק הערך שאחרי --code="
         required: true
         type: string
+      render_service_url:
+        description: "כתובת Render של השירות האישי שלכם, למשל https://my-kav-ai.onrender.com"
+        required: true
+        type: string
 
 jobs:
   connect:
     runs-on: ubuntu-latest
     steps:
-      - name: Send pairing details to Render
+      - name: Send pairing details to the personal Render service
         env:
+          RENDER_SERVICE_URL: ${{ inputs.render_service_url }}
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
           CRD_CODE: ${{ inputs.crd_code }}
           CRD_PIN: ${{ secrets.CRD_PIN }}
         run: |
           set -eu
+          test -n "$RENDER_SERVICE_URL"
           test -n "$ADMIN_TOKEN"
           test -n "$CRD_CODE"
           test -n "$CRD_PIN"
+          if ! printf '%s' "$RENDER_SERVICE_URL" | grep -Eq '^https://[a-z0-9-]+\\.onrender\\.com/?$'; then
+            echo "יש להזין כתובת HTTPS תקינה של שירות Render אישי, ללא נתיב." >&2
+            exit 1
+          fi
+          RENDER_SERVICE_URL="${RENDER_SERVICE_URL%/}"
           echo "::add-mask::$CRD_CODE"
           curl --fail-with-body --silent --show-error \
             --request POST \
-            --url "https://kav-ai-34kf.onrender.com/browser/crd-pair" \
+            --url "$RENDER_SERVICE_URL/browser/crd-pair" \
             --header "Content-Type: application/json" \
             --header "x-admin-token: $ADMIN_TOKEN" \
             --data "$(jq -n --arg code "$CRD_CODE" --arg pin "$CRD_PIN" '{code:$code,pin:$pin}')"
