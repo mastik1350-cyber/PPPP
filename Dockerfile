@@ -12,6 +12,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates tar fonts-liberation fonts-noto-core \
       xvfb x11vnc novnc websockify chromium dbus-x11 curl gnupg \
+      xserver-xorg-core xserver-xorg-video-dummy xserver-xorg-input-void \
       pulseaudio pulseaudio-utils sudo openbox x11-utils x11-xserver-utils pamtester \
  && rm -rf /var/lib/apt/lists/*
 
