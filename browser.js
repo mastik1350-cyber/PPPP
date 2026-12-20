@@ -212,7 +212,9 @@ async function launch() {
       defaultViewport: { width: 1024, height: 640 },
       handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false,
       args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--password-store=basic',
-        '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--lang=he-IL']
+        '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking',
+        '--disable-default-apps', '--disable-notifications', '--disable-breakpad',
+        '--disable-features=MediaRouter,Translate', '--lang=he-IL']
     });
     b.on('disconnected', () => { if (browser === b) browser = null; });
     browser = b;
