@@ -11,6 +11,20 @@ CRD_SESSION_BIN="/opt/google/chrome-remote-desktop/chrome-remote-desktop"
 tail -n 0 -F /tmp/crd-host.log &
 
 mkdir -p "$PROFILE" "$CRD_CONFIG_DIR"
+# CRD calls pam_acct_mgmt() for its dedicated service account on each
+# connection. In this restricted container, pam_unix cannot reliably perform
+# its shadow-helper privilege transition. Permit only the dedicated CRD user
+# at the account-management stage; reject every other username.
+if [ -f /etc/pam.d/chrome-remote-desktop ] && [ ! -f /etc/pam.d/chrome-remote-desktop.original ]; then
+  cp /etc/pam.d/chrome-remote-desktop /etc/pam.d/chrome-remote-desktop.original
+fi
+cat > /etc/pam.d/chrome-remote-desktop <<'EOF'
+#%PAM-1.0
+account sufficient pam_succeed_if.so quiet user = crd
+account required pam_deny.so
+EOF
+chown root:root /etc/pam.d/chrome-remote-desktop
+chmod 0644 /etc/pam.d/chrome-remote-desktop
 # CRD performs a PAM local-account check on every remote connection.
 # useradd creates the service account locked when no password is supplied.
 # Give this dedicated, non-login service account a random password and remove
