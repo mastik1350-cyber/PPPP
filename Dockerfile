@@ -12,7 +12,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates tar fonts-liberation fonts-noto-core \
       xvfb x11vnc novnc websockify chromium dbus-x11 curl gnupg \
-      pulseaudio pulseaudio-utils \
+      pulseaudio pulseaudio-utils sudo openbox x11-utils x11-xserver-utils \
  && rm -rf /var/lib/apt/lists/*
 
 # Chrome Remote Desktop (optional, paired via the /browser/crd-pair HTTP route in browser.js — Render's free
@@ -26,6 +26,15 @@ RUN curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor
       > /etc/apt/sources.list.d/chrome-remote-desktop.list \
  && apt-get update && apt-get install -y --no-install-recommends chrome-remote-desktop \
  && rm -rf /var/lib/apt/lists/*
+
+# Run the legacy single-process CRD host as an unprivileged account.
+# The app itself remains root so Puppeteer can manage the shared Chrome profile.
+RUN useradd --create-home --uid 10001 --shell /bin/bash crd \
+ && test -x /opt/google/chrome-remote-desktop/start-host \
+ && test -x /opt/google/chrome-remote-desktop/chrome-remote-desktop \
+ && test -x /usr/bin/openbox-session \
+ && test -x /usr/bin/xdpyinfo \
+ && test -x /usr/bin/xhost
 
 WORKDIR /app
 COPY package.json package-lock.json ./
