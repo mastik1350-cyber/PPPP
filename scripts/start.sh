@@ -12,6 +12,12 @@ tail -n 0 -F /tmp/crd-host.log &
 
 mkdir -p "$PROFILE" "$CRD_CONFIG_DIR"
 
+# Restore the encrypted Chrome profile before checking whether CRD pairing exists.
+# Missing Drive settings do not prevent the rest of the service from starting.
+if [ -f /app/scripts/restore-profile.js ]; then
+  node /app/scripts/restore-profile.js || echo "[אחסון] שחזור פרופיל נכשל; ממשיך בהפעלה רגילה" >&2
+fi
+
 # Start the system D-Bus before either graphical Chrome process needs it.
 mkdir -p /run/dbus
 dbus-daemon --system --fork >/tmp/dbus-system.log 2>&1 || echo "[dbus] system bus did not start; see /tmp/dbus-system.log" >&2
