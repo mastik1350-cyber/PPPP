@@ -193,13 +193,15 @@ let puppeteer = null;
 try { puppeteer = require('puppeteer-core'); } catch (e) { /* not installed: feature stays off */ }
 const AVAILABLE = !OFF && !!puppeteer && fs.existsSync(CHROME);
 
-let browser = null, launching = null, busy = Promise.resolve();
+let browser = null, launching = null, closing = null, busy = Promise.resolve();
 const state = { loggedIn: null, lastExport: 0, lastKeepAlive: 0, error: '' };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // browser jobs run one after the other (one Chrome, small memory)
 const queue = fn => { const run = busy.then(fn, fn); busy = run.catch(() => {}); return run; };
 
 async function launch() {
+  // Never reuse a Chrome process that was started on the fallback display while CRD is switching to :20.
+  if (closing) await closing;
   if (browser && browser.connected) return browser;
   if (launching) return launching;
   launching = (async () => {
@@ -224,8 +226,17 @@ async function launch() {
   return launching;
 }
 async function closeBrowser() {
-  const b = browser; browser = null;
-  if (b) { try { await b.close(); } catch (e) {} }
+  // A launch can still be in flight when the CRD pairing request arrives.
+  // Wait for it, then close that browser before changing DISPLAY to :20.
+  if (closing) return closing;
+  closing = (async () => {
+    const pending = launching;
+    if (pending) { try { await pending; } catch (e) {} }
+    const b = browser;
+    browser = null;
+    if (b) { try { await b.close(); } catch (e) {} }
+  })().finally(() => { closing = null; });
+  return closing;
 }
 
 const WANTED = d => /(^|\.)(youtube\.com|google\.com)$/.test(String(d).replace(/^\./, ''));
