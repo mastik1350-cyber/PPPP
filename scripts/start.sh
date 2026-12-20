@@ -11,6 +11,24 @@ CRD_SESSION_BIN="/opt/google/chrome-remote-desktop/chrome-remote-desktop"
 tail -n 0 -F /tmp/crd-host.log &
 
 mkdir -p "$PROFILE" "$CRD_CONFIG_DIR"
+# CRD performs a PAM local-account check on every remote connection.
+# useradd creates the service account locked when no password is supplied.
+# Give this dedicated, non-login service account a random password and remove
+# account expiry; CRD clients still authenticate with their separate CRD PIN.
+if passwd -S crd 2>/dev/null | awk '{print $2}' | grep -qx 'L'; then
+  CRD_RANDOM_PASSWORD="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \\n')"
+  printf 'crd:%s\\n' "$CRD_RANDOM_PASSWORD" | chpasswd
+  unset CRD_RANDOM_PASSWORD
+fi
+chage -E -1 -M 99999 crd
+echo "[CRD] PAM account state: $(passwd -S crd 2>/dev/null | awk '{print $2}'); account expiry disabled"
+if [ -f /etc/pam.d/chrome-remote-desktop ]; then
+  echo "[CRD] PAM service configuration is present"
+else
+  echo "[CRD] ERROR: /etc/pam.d/chrome-remote-desktop is missing"
+fi
+stat -c '[CRD] permissions %U:%G %a %n' /etc/shadow /usr/sbin/unix_chkpwd 2>/dev/null || true
+
 cat > "$CRD_HOME/.chrome-remote-desktop-session" <<'EOF'
 #!/bin/sh
 set -eu
