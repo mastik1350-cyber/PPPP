@@ -138,7 +138,6 @@ function startCrdHost(configPath) {
   const child = spawn('/usr/bin/sudo',
     ['-u', CRD_USER, '-H', 'env', 'HOME=' + CRD_HOME, 'DISPLAY=',
       'XDG_SESSION_CLASS=user', 'XDG_SESSION_TYPE=x11',
-      'CHROME_REMOTE_DESKTOP_USE_XVFB=1',
       'CHROME_REMOTE_DESKTOP_DEFAULT_DESKTOP_SIZES=800x500',
       CRD_SESSION_BIN, '--start', '--child-process', '--new-session', '--foreground',
       '--config=' + configPath],
@@ -215,7 +214,7 @@ async function launch() {
       defaultViewport: { width: 800, height: 500 },
       handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false,
       args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--password-store=basic',
-        '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', '--renderer-process-limit=3', '--process-per-site',
+        '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', '--renderer-process-limit=2', '--process-per-site',
         '--disable-default-apps', '--disable-notifications', '--disable-breakpad',
         '--disable-features=MediaRouter,Translate', '--lang=he-IL']
     });
@@ -370,12 +369,15 @@ function start() {
       process.env.BROWSER_VIEW = previousBrowserView || '';
       crdLog('pairing_restore_failed', { message: String(e && e.message || e).slice(0, 300) });
     }
-    // Keep the shared desktop responsive: do not navigate background tabs or
-    // run periodic browser jobs while the user is actively using this Chrome.
-    // Chrome is started once on the shared profile/display and stays available.
+    // Do not start a hidden Chromium process before the CRD desktop exists.
+    // The visible browser starts only after the remote Xorg display (:20) is ready.
+    if (process.env.DISPLAY !== CRD_DISPLAY || String(process.env.BROWSER_VIEW || '') !== '1') {
+      crdLog('chrome_start_deferred_until_crd_display', { display: process.env.DISPLAY || null });
+      return;
+    }
     try {
       await launch();
-      console.log('[דפדפן] Chrome הופעל ללא משימות רקע מתוזמנות');
+      console.log('[דפדפן] Chrome הופעל על שולחן העבודה המרוחק ללא משימות רקע מתוזמנות');
       profilePersistence.start();
     } catch (e) {
       state.error = String(e && e.message || e).slice(0, 200);
@@ -571,13 +573,18 @@ $('c').value='';$('p').value='';$('t').value='';$('b').disabled=false;
       const status = await crdStatus();
       if (!status.ready || !(b && b.connected)) throw new Error('הבדיקה הסופית נכשלה: ' + JSON.stringify(status));
       stage = 'completed';
+      profilePersistence.start();
       crdLog('pair_completed', { requestId, durationMs: Date.now() - startedAt, runtime: memorySnapshot() });
       await profilePersistence.save();
       res.json({ ...status, browserVisible: true, requestId, durationMs: Date.now() - startedAt, output: output.slice(-700) });
     } catch (e) {
       process.env.DISPLAY = previousDisplay || '';
       process.env.BROWSER_VIEW = previousBrowserView || '';
-      try { await launch(); } catch (restoreError) { crdLog('browser_restore_failed', { requestId, message: String(restoreError.message || restoreError) }); }
+      if (previousDisplay === CRD_DISPLAY && previousBrowserView === '1') {
+        try { await launch(); } catch (restoreError) { crdLog('browser_restore_failed', { requestId, message: String(restoreError.message || restoreError) }); }
+      } else {
+        crdLog('browser_restore_skipped_after_pair_failure', { requestId, previousDisplay: previousDisplay || null });
+      }
       const status = await crdStatus().catch(() => ({ paired: false, ready: false }));
       crdLog('pair_failed', { requestId, stage, durationMs: Date.now() - startedAt, error: String(e && e.message || e).slice(0, 1200), crd: status, runtime: memorySnapshot() });
       res.status(500).json({ ...status, stage, requestId, durationMs: Date.now() - startedAt, runtime: memorySnapshot(), error: String(e && e.message || e).slice(0, 1200) });
