@@ -161,7 +161,7 @@ async function restoreCrdState() {
   try {
     fs.writeFileSync(tgz, archive, { mode: 0o600 });
     const listing = await new Promise((resolve, reject) => execFile('tar', ['-tzf', tgz], { timeout: 10000, maxBuffer: 64 * 1024 }, (err, stdout) => err ? reject(err) : resolve(String(stdout || ''))));
-    const entries = listing.split(/\\r?\\n/).filter(Boolean).map(name => name.replace(/\\/+$/, ''));
+    const entries = listing.split(/\r?\n/).filter(Boolean).map(name => name.replace(/\/+$/, ''));
     const safe = entries.length > 0 && entries.every(name =>
       name === '.config' ||
       name === '.config/chrome-remote-desktop' ||
@@ -348,8 +348,14 @@ function start() {
     else if (name === 'keepAlive') console.log('[דפדפן] מחובר, העוגיות רועננו');
   }).catch(e => { state.error = String(e && e.message || e).slice(0, 200); console.error('[דפדפן] ' + name + ' נכשל: ' + state.error); });
   const boot = async () => {
+    const previousDisplay = process.env.DISPLAY;
+    const previousBrowserView = process.env.BROWSER_VIEW;
     try { await restoreCrdState(); }
-    catch (e) { crdLog('pairing_restore_failed', { message: String(e && e.message || e).slice(0, 300) }); }
+    catch (e) {
+      process.env.DISPLAY = previousDisplay || '';
+      process.env.BROWSER_VIEW = previousBrowserView || '';
+      crdLog('pairing_restore_failed', { message: String(e && e.message || e).slice(0, 300) });
+    }
     run('keepAlive', keepAlive);
     setInterval(() => run('export', exportCookies), EXPORT_MS).unref();
     setInterval(() => run('keepAlive', keepAlive), KEEPALIVE_MS).unref();
@@ -432,7 +438,9 @@ $('c').value='';$('p').value='';$('t').value='';$('b').disabled=false;
     execFile('tar', ['-czf', tgz, '-C', CRD_HOME, '.config/chrome-remote-desktop', '.chrome-remote-desktop-session'], { timeout: 30000 }, err => {
       if (err) return res.status(500).json({ error: 'יצירת הגיבוי נכשלה' });
       try {
-        const value = fs.readFileSync(tgz).toString('base64');
+        const raw = fs.readFileSync(tgz);
+        if (raw.length > 2 * 1024 * 1024) return res.status(413).json({ error: 'קובץ הגיבוי גדול מדי לשחזור אוטומטי' });
+        const value = raw.toString('base64');
         crdLog('pairing_backup_created', { bytes: Buffer.byteLength(value) });
         res.json({ envVar: 'CRD_STATE_B64', value, bytes: Buffer.byteLength(value), instruction: 'שמור את value כמשתנה סביבה סודי בשם CRD_STATE_B64 ב-Render. אין לשלוח או לפרסם אותו.' });
       } catch (e) {
