@@ -138,7 +138,7 @@ function startCrdHost(configPath) {
     ['-u', CRD_USER, '-H', 'env', 'HOME=' + CRD_HOME, 'DISPLAY=',
       'XDG_SESSION_CLASS=user', 'XDG_SESSION_TYPE=x11',
       'CHROME_REMOTE_DESKTOP_USE_XVFB=1',
-      'CHROME_REMOTE_DESKTOP_DEFAULT_DESKTOP_SIZES=1280x800',
+      'CHROME_REMOTE_DESKTOP_DEFAULT_DESKTOP_SIZES=1024x640',
       CRD_SESSION_BIN, '--start', '--child-process', '--new-session', '--foreground',
       '--config=' + configPath],
     { detached: true, stdio: ['ignore', fd, fd], env: { ...process.env, DISPLAY: '' } });
@@ -209,7 +209,7 @@ async function launch() {
     const HEADFUL = String(process.env.BROWSER_VIEW || '').trim() === '1';
     const b = await puppeteer.launch({
       executablePath: CHROME, userDataDir: PROFILE, headless: !HEADFUL,
-      defaultViewport: { width: 1280, height: 800 },
+      defaultViewport: { width: 1024, height: 640 },
       handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false,
       args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--password-store=basic',
         '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--lang=he-IL']
