@@ -29,7 +29,9 @@ RUN curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor
 
 # Run the legacy single-process CRD host as an unprivileged account.
 # The app itself remains root so Puppeteer can manage the shared Chrome profile.
+RUN getent group chrome-remote-desktop >/dev/null 2>&1 || groupadd --system chrome-remote-desktop
 RUN useradd --create-home --uid 10001 --shell /bin/bash crd \
+ && usermod -aG chrome-remote-desktop crd \
  && test -x /opt/google/chrome-remote-desktop/start-host \
  && test -x /opt/google/chrome-remote-desktop/chrome-remote-desktop \
  && test -x /usr/bin/openbox-session \
