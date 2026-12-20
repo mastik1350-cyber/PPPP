@@ -88,7 +88,7 @@ if [ "$PAIRED" -eq 1 ]; then
     HOME="$CRD_HOME" DISPLAY= \
     XDG_SESSION_CLASS=user XDG_SESSION_TYPE=x11 \
     CHROME_REMOTE_DESKTOP_USE_XVFB=1 \
-    CHROME_REMOTE_DESKTOP_DEFAULT_DESKTOP_SIZES=1024x640 \
+    CHROME_REMOTE_DESKTOP_DEFAULT_DESKTOP_SIZES=800x500 \
     "$CRD_SESSION_BIN" --start --child-process --new-session --foreground \
     >/tmp/crd-host.log 2>&1 </dev/null &
   n=0
@@ -109,7 +109,7 @@ if [ "$PAIRED" -eq 1 ]; then
 fi
 
 if [ -z "${DISPLAY:-}" ]; then
-  Xvfb :99 -screen 0 1024x640x24 -nolisten tcp &
+  Xvfb :99 -screen 0 800x500x24 -nolisten tcp &
   export DISPLAY=:99
   # Keep the fallback Chrome headless until a CRD pairing request explicitly
   # switches DISPLAY to :20. This avoids racing two visible Chrome windows.
