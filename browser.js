@@ -8,6 +8,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
+const profilePersistence = require('./profile-persistence');
 const { execFile } = require('child_process');
 
 const PROFILE = process.env.CHROME_PROFILE_DIR || path.join(__dirname, 'chrome-profile');
@@ -330,7 +331,7 @@ function liveCookieFile() {
 function status() {
   const ago = t => (t ? Math.round((Date.now() - t) / 60000) + ' min ago' : 'never');
   return { available: AVAILABLE, chrome: fs.existsSync(CHROME), puppeteer: !!puppeteer, profile: PROFILE, running: !!(browser && browser.connected),
-    loggedIn: state.loggedIn, autoLogin: !!(G_EMAIL && G_PASS), lastExport: ago(state.lastExport), lastKeepAlive: ago(state.lastKeepAlive), error: state.error };
+    loggedIn: state.loggedIn, autoLogin: !!(G_EMAIL && G_PASS), lastExport: ago(state.lastExport), lastKeepAlive: ago(state.lastKeepAlive), error: state.error, profileBackup: profilePersistence.status() };
 }
 
 function start() {
@@ -364,13 +365,19 @@ function start() {
     try {
       await launch();
       console.log('[דפדפן] Chrome הופעל ללא משימות רקע מתוזמנות');
+      profilePersistence.start();
     } catch (e) {
       state.error = String(e && e.message || e).slice(0, 200);
       console.error('[דפדפן] הפעלת Chrome נכשלה: ' + state.error);
     }
   };
   boot();
-  const bye = () => { closeBrowser().finally(() => process.exit(0)); };
+  const bye = () => {
+    closeBrowser()
+      .then(() => profilePersistence.save())
+      .catch(e => crdLog('profile_backup_on_shutdown_failed', { message: String(e && e.message || e).slice(0, 160) }))
+      .finally(() => process.exit(0));
+  };
   process.once('SIGTERM', bye); process.once('SIGINT', bye);
 }
 
@@ -444,6 +451,7 @@ $('c').value='';$('p').value='';$('t').value='';$('b').disabled=false;
       });
       state.loggedIn = null;
       await keepAlive();
+      await profilePersistence.save();
       res.json(status());
     } catch (e) {
       res.status(500).json({ error: String(e && e.message || e).slice(0, 200) });
@@ -553,6 +561,7 @@ $('c').value='';$('p').value='';$('t').value='';$('b').disabled=false;
       if (!status.ready || !(b && b.connected)) throw new Error('הבדיקה הסופית נכשלה: ' + JSON.stringify(status));
       stage = 'completed';
       crdLog('pair_completed', { requestId, durationMs: Date.now() - startedAt, runtime: memorySnapshot() });
+      await profilePersistence.save();
       res.json({ ...status, browserVisible: true, requestId, durationMs: Date.now() - startedAt, output: output.slice(-700) });
     } catch (e) {
       process.env.DISPLAY = previousDisplay || '';
