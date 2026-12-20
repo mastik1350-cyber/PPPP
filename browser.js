@@ -205,6 +205,29 @@ const authed = req => {
 
 function attach(app) {
   const express = require('express');
+  // Private setup form: secrets are entered in the user's browser and sent directly to this service.
+  app.get('/crd-setup', (req, res) => {
+    res.set({ 'Cache-Control': 'no-store, max-age=0', 'Pragma': 'no-cache', 'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'" });
+    res.type('html').send(`<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>חיבור Chrome Remote Desktop</title>
+<style>body{font:16px Arial,sans-serif;max-width:520px;margin:40px auto;padding:0 18px;color:#222}label{display:block;margin:18px 0 6px}input{box-sizing:border-box;width:100%;padding:12px;font-size:16px}button{margin-top:22px;padding:12px 20px;font-size:16px;cursor:pointer}#msg{white-space:pre-wrap;margin-top:20px}</style>
+<h2>חיבור המחשב המרוחק</h2><p>הפרטים שתזין כאן נשלחים ישירות לשרת שלך. הם אינם נשמרים בדפדפן.</p>
+<form id="f"><label>ADMIN_TOKEN של Render</label><input id="t" type="password" autocomplete="off" required>
+<label>קוד החיבור החד־פעמי מ-Google</label><input id="c" autocomplete="off" required>
+<label>בחר PIN של לפחות 6 ספרות</label><input id="p" inputmode="numeric" pattern="[0-9]{6,}" autocomplete="off" required>
+<button id="b" type="submit">חבר את המחשב</button></form><div id="msg" role="status"></div>
+<script>
+const $=id=>document.getElementById(id), msg=$('msg');
+$('f').addEventListener('submit',async e=>{e.preventDefault();$('b').disabled=true;msg.textContent='שולח בקשת חיבור...';
+const token=$('t').value, code=$('c').value, pin=$('p').value;
+try{const r=await fetch('/browser/crd-pair',{method:'POST',headers:{'Content-Type':'application/json','x-admin-token':token},body:JSON.stringify({code,pin}),cache:'no-store'});
+const d=await r.json();msg.textContent=r.ok?'הבקשה נשלחה. בודק את מצב החיבור...':('שגיאה: '+(d.error||r.status));
+if(r.ok){const s=await fetch('/browser/crd-status',{headers:{'x-admin-token':token},cache:'no-store'});const v=await s.json();msg.textContent=v.paired?'החיבור הושלם. כעת פתח את Chrome Remote Desktop ובדוק את המחשב kav-ai.':('הבקשה התקבלה, אך החיבור עדיין לא אושר. מצב: '+JSON.stringify(v));}
+}catch(_){msg.textContent='לא ניתן ליצור קשר עם השרת. נסה שוב.'}
+$('c').value='';$('p').value='';$('t').value='';$('b').disabled=false;
+});
+</script></html>`);
+  });
   app.get('/browser/status', (req, res) => {
     if (!authed(req)) return res.status(403).json({ error: 'ADMIN_TOKEN לא הוגדר או שגוי' });
     res.json(status());
