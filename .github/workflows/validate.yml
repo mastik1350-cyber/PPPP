@@ -20,5 +20,8 @@ jobs:
         run: |
           node --check server.js
           node --check browser.js
+          node --check profile-persistence.js
+          node --check scripts/restore-profile.js
           node --check webbrowse.js
           node --check filters.js
+          sh -n scripts/start.sh
