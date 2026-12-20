@@ -219,7 +219,7 @@ OL([
 'ב-Render פותחים את השירות האישי שלכם, נכנסים ל-Environment ומעתיקים את ADMIN_TOKEN. לא שולחים אותו בצ׳אט.',
 'ב-GitHub פותחים את '+repoAction('/settings/secrets/actions','הגדרות המאגר האישי → Secrets and variables → Actions')+' ומוסיפים שני Repository secrets: <b>ADMIN_TOKEN</b> (הערך שהעתקתם מה-Render האישי שלכם) ו-<b>CRD_PIN</b> (PIN פרטי בן 6 ספרות או יותר).',
 'פותחים '+L('https://remotedesktop.google.com/headless','Chrome Remote Desktop – Set up via SSH')+' ומתחילים הגדרת מחשב חדש. מעתיקים רק את הקוד שמופיע אחרי --code=; לא מעתיקים את כל הפקודה ולא שולחים את הקוד לאיש.',
-'מיד לאחר יצירת הקוד פותחים את '+repoAction('/actions/workflows/connect-crd.yml','GitHub Actions במאגר האישי – Connect Chrome Remote Desktop')+'. לוחצים Run workflow, מדביקים את הקוד בשדה crd_code ומפעילים. הקישור ייפתח במאגר שהזנתם בשלב GitHub.',
+'מיד לאחר יצירת הקוד פותחים את '+repoAction('/actions/workflows/connect-crd.yml','GitHub Actions במאגר האישי – Connect Chrome Remote Desktop')+'. לוחצים Run workflow, מדביקים את קוד Google בשדה crd_code, ובשדה render_service_url מדביקים את כתובת Render האישית שהעתקתם בשלב הקודם. מפעילים. הקישור ייפתח במאגר שהזנתם בשלב GitHub.',
 'בסיום פותחים '+L('https://remotedesktop.google.com/access','Chrome Remote Desktop – My computers')+' ובוחרים במחשב בשם <b>kav-ai</b>. מזינים את ה-PIN שקבעתם.'
 ])+
 OK('כשחיבור Chrome Desktop מוכן, אפשר לראות ולשלוט בדפדפן המרוחק. פרטי הצימוד ייכללו בגיבוי המוצפן ל-Google Drive.')+
