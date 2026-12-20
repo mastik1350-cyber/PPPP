@@ -102,3 +102,15 @@ Chrome שומר נתוני פרופיל בדיסק המקומי שלו. אין �
 | גיבוי פרופיל | תקין / נדרש גיבוי | תאריך | תאריך | ללא מפתח הצפנה |
 
 אין לשמור בגיליון ערכי cookies, סיסמאות, PIN, OAuth Refresh Tokens, ADMIN_TOKEN או PROFILE_BACKUP_KEY. הגיליון אינו משמש כמאגר עוגיות ואינו קובע לכלי הורדה להשתמש בפרטי התחברות.
+
+
+## חיבור Chrome Remote Desktop ממאגר GitHub אישי
+
+קובץ `.github/workflows/connect-crd.yml` מיועד לכל התקנה עצמאית. הוא אינו מכיל כתובת Render קבועה: בעת הפעלת GitHub Actions מזינים בשדה `render_service_url` את כתובת שירות Render האישי (בצורת `https://שם-השירות.onrender.com`). הפעולה בודקת שהכתובת היא של שירות Render לפני שהיא שולחת את בקשת הצימוד.
+
+במאגר GitHub האישי יש להגדיר תחת **Settings → Secrets and variables → Actions** שני Repository secrets:
+
+- `ADMIN_TOKEN` — הערך של השירות האישי ב־Render.
+- `CRD_PIN` — קוד PIN פרטי בן שש ספרות או יותר.
+
+אין להעתיק כתובת Render, סוד או פרטי צימוד ממאגר של אדם אחר. כל חבר פורום עובד עם המאגר, השירות והסודות שלו.
