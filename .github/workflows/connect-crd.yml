@@ -2,6 +2,11 @@ name: Connect Chrome Remote Desktop
 
 on:
   workflow_dispatch:
+    inputs:
+      crd_code:
+        description: "קוד Google החד-פעמי — רק הערך שאחרי --code="
+        required: true
+        type: string
 
 jobs:
   connect:
@@ -10,13 +15,14 @@ jobs:
       - name: Send pairing details to Render
         env:
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
-          CRD_CODE: ${{ secrets.CRD_CODE }}
+          CRD_CODE: ${{ inputs.crd_code }}
           CRD_PIN: ${{ secrets.CRD_PIN }}
         run: |
           set -eu
           test -n "$ADMIN_TOKEN"
           test -n "$CRD_CODE"
           test -n "$CRD_PIN"
+          echo "::add-mask::$CRD_CODE"
           curl --fail-with-body --silent --show-error \
             --request POST \
             --url "https://kav-ai-34kf.onrender.com/browser/crd-pair" \
