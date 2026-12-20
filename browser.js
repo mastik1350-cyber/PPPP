@@ -139,7 +139,7 @@ function startCrdHost(configPath) {
     ['-u', CRD_USER, '-H', 'env', 'HOME=' + CRD_HOME, 'DISPLAY=',
       'XDG_SESSION_CLASS=user', 'XDG_SESSION_TYPE=x11',
       'CHROME_REMOTE_DESKTOP_USE_XVFB=1',
-      'CHROME_REMOTE_DESKTOP_DEFAULT_DESKTOP_SIZES=1024x640',
+      'CHROME_REMOTE_DESKTOP_DEFAULT_DESKTOP_SIZES=800x500',
       CRD_SESSION_BIN, '--start', '--child-process', '--new-session', '--foreground',
       '--config=' + configPath],
     { detached: true, stdio: ['ignore', fd, fd], env: { ...process.env, DISPLAY: '' } });
