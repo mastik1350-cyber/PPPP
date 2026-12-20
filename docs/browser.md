@@ -45,7 +45,7 @@ Chrome שומר נתוני פרופיל בדיסק המקומי שלו. אין �
 
 ה־Refresh Token חייב לכלול לפחות את הרשאת Google Drive **drive.file**. יש להפעיל את Google Drive API בפרויקט Google Cloud המשויך ל־OAuth.
 
-אם כבר קיימים בפרויקט ערכי OAuth תקינים עם הרשאת Drive מתאימה, ניתן להשתמש בהם. בסריקה האחרונה של השירות הפעיל לא נמצאו משתני GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET ו־GOOGLE_REFRESH_TOKEN, ולכן הגיבוי לא יתחיל עד שיוגדרו.
+אם כבר יצרתם פרויקט OAuth משלכם עם הרשאת Drive מתאימה, ניתן להשתמש בערכים שלו. הגיבוי לא יתחיל עד שיוגדרו ב־Render שלושת משתני OAuth: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET ו־GOOGLE_REFRESH_TOKEN. כל משתמש צריך להשתמש בחשבון Google ובפרויקט Google Cloud שלו.
 
 ### יצירת מפתח הצפנה
 
