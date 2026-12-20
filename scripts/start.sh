@@ -16,8 +16,8 @@ mkdir -p "$PROFILE" "$CRD_CONFIG_DIR"
 # Give this dedicated, non-login service account a random password and remove
 # account expiry; CRD clients still authenticate with their separate CRD PIN.
 if passwd -S crd 2>/dev/null | awk '{print $2}' | grep -qx 'L'; then
-  CRD_RANDOM_PASSWORD="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \\n')"
-  printf 'crd:%s\\n' "$CRD_RANDOM_PASSWORD" | chpasswd
+  CRD_RANDOM_PASSWORD="$(od -An -v -N32 -tx1 /dev/urandom | tr -d ' \011\012\015')"
+  printf 'crd:%s\n' "$CRD_RANDOM_PASSWORD" | chpasswd
   unset CRD_RANDOM_PASSWORD
 fi
 chage -E -1 -M 99999 crd
