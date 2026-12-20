@@ -78,11 +78,11 @@ button:active{transform:translateY(4px);box-shadow:0 1px 0 rgba(0,0,0,.18)}
 <div id="stage"></div>
 </div>
 <script>
-var S={i:0,done:{},svc:'',hx:'9',sys:'',pw:'',k1:'',k2:'',gq:'',gid:'',gsec:'',grt:'',pin:'',ph:''};
-var TOTAL=10;
-try{var sv=JSON.parse(localStorage.getItem('kavwiz4')||'{}');if(sv.i>=0){S.i=sv.i;S.done=sv.done||{};S.svc=sv.svc||''}}catch(e){}
-function save(){try{localStorage.setItem('kavwiz4',JSON.stringify({i:S.i,done:S.done,svc:S.svc}))}catch(e){}}
-var ICON=['🏠','🔑','🐙','☁️','📝','🔌','☎️','🧰','🎫','🔐','🎉'];
+var S={i:0,done:{},svc:'',hx:'9',sys:'',pw:'',k1:'',k2:'',gq:'',gid:'',gsec:'',grt:'',pin:'',ph:'',backupKey:'',sheetLink:''};
+var TOTAL=12;
+try{var sv=JSON.parse(localStorage.getItem('kavwiz4')||'{}');if(sv.i>=0){S.i=sv.i;S.done=sv.done||{};S.svc=sv.svc||'';S.sheetLink=sv.sheetLink||''}}catch(e){}
+function save(){try{localStorage.setItem('kavwiz4',JSON.stringify({i:S.i,done:S.done,svc:S.svc,sheetLink:S.sheetLink}))}catch(e){}}
+var ICON=['🏠','🔑','🐙','☁️','📝','🔌','☎️','🧰','🎫','🔐','🗂️','🖥️','🎉'];
 var $=function(i){return document.getElementById(i)};
 function url(p){return 'https://'+(S.svc||'your-service-name')+'.onrender.com'+p}
 function esc(t){return String(t).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
@@ -104,9 +104,12 @@ save();upd()}
 function ini(p){return 'type=api\napi_link='+url(p)}
 function envText(){return 'GEMINI_API_KEYS='+(S.k1||'המפתח-הראשון')+'\nGEMINI_TTS_KEYS='+(S.k2||'המפתח-השני')+(S.gq?'\nGROQ_API_KEYS='+S.gq:'')+'\nHISTORY_EXT='+(S.hx||'9')+'\nMAX_WORDS=700\nTEXT_MODEL=gemini-3.5-flash-lite\nTEXT_MODEL_FALLBACK=gemini-3.1-flash-lite\nTTS_MODEL=gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts,gemini-3.1-flash-tts-preview,gemini-2.5-flash-preview-tts\nYEMOT_TOKEN='+(S.sys||'מספר')+':'+(S.pw||'סיסמה')}
 function envGoogle(){return 'GOOGLE_CLIENT_ID='+(S.gid||'ה-Client-ID')+'\nGOOGLE_CLIENT_SECRET='+(S.gsec||'ה-Client-secret')+'\nGOOGLE_REFRESH_TOKEN='+(S.grt||'ה-Refresh-token')+'\nPERSONAL_PIN='+(S.pin||'ארבע-ספרות-או-יותר')+'\nPERSONAL_PHONES='+(S.ph||'0501234567')+'\nGOOGLE_TZ=Asia/Jerusalem'}
+function envBackup(){return 'PROFILE_BACKUP_KEY='+(S.backupKey||'לחצו על יצירת מפתח לפני ההעתקה')+'\nPROFILE_BACKUP_INTERVAL_MIN=15'}
+function genBackupKey(){try{var b=new Uint8Array(32);window.crypto.getRandomValues(b);S.backupKey=Array.from(b,function(x){return x.toString(16).padStart(2,'0')}).join('');upd()}catch(e){alert('הדפדפן לא הצליח ליצור מפתח מאובטח. פתחו את הקובץ ב-Chrome ונסו שוב.')}}
+function sheetOpen(){var u=String(S.sheetLink||'').trim();if(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[A-Za-z0-9_-]+/.test(u)){window.open(u,'_blank','noopener')}else{alert('הדביקו קישור מלא לגיליון Google Sheets.')}}
 function upd(){var e=$('tok');if(e)e.textContent='YEMOT_TOKEN='+(S.sys||'מספר')+':'+(S.pw||'סיסמה');
 var f=$('env');if(f)f.textContent=envText();
-var g=$('env2');if(g)g.textContent=envGoogle();
+var g=$('env2');if(g)g.textContent=envGoogle();var bk=$('backupenv');if(bk)bk.textContent=envBackup();
 var c1=$('cid');if(c1)c1.textContent=S.gid||'ה-Client-ID';var c2=$('csec');if(c2)c2.textContent=S.gsec||'ה-Client-secret';
 var w=$('grtwarn');if(w)w.style.display=/^4\//.test(S.grt)?'block':'none';
 var w2=$('gidwarn');if(w2)w2.style.display=(S.gid&&!/\.apps\.googleusercontent\.com$/.test(S.gid))?'block':'none';
@@ -130,7 +133,7 @@ var SC1='https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com
 var SC2='https://www.googleapis.com/auth/chat.spaces.readonly https://www.googleapis.com/auth/chat.messages https://www.googleapis.com/auth/chat.messages.reactions https://www.googleapis.com/auth/chat.memberships.readonly';
 function API(id,t){return L(GC+'apis/library/'+id+'.googleapis.com',t)}
 var P=[
-function(){return pg('📞🤖','בואו נבנה טלפון חכם!','6 שלבים קצרים לטלפון שמדבר, ועוד 3 לא חובה למייל ולדרייב בקול. בכל שלב לוחצים “עשיתי!” ומקבלים כוכבים.','<p class="flow">📱 הטלפון ⬅ ימות ⬅ ☁️ Render ⬅ 🤖 Gemini ⬅ 🔊 תשובה בקול</p><details class="gl"><summary class="sm" style="cursor:pointer">מה זה כל הדברים האלה?</summary><div><b>Gemini</b> הוא המוח של גוגל.</div><div><b>GitHub</b> הוא ארון קבצים באינטרנט.</div><div><b>Render</b> הוא מחשב באינטרנט שמריץ את השרת כל היום.</div><div><b>שלוחה</b> היא תפריט בטלפון.</div><div><b>טוקן</b> הוא מפתח שאומר לקו: מותר להיכנס.</div></details><p style="text-align:center"><b>מה צריך? 4 חשבונות בחינם:</b></p>'+OL([L(YM,'ימות המשיח'),L(AIS,'Google AI Studio'),L('https://github.com/signup','GitHub'),L('https://dashboard.render.com/register','Render')])+'<p class="sm" style="text-align:center">ועוד הקובץ <b>קו-AI-קוד-מעודכן.zip</b>.</p>')},
+function(){return pg('📞🤖','בואו נבנה טלפון חכם!','6 שלבים קצרים לטלפון שמדבר, ובהמשך חיבורי Google, Chrome Desktop ושמירת הפרופיל. בכל שלב לוחצים “עשיתי!” ומקבלים כוכבים.','<p class="flow">📱 הטלפון ⬅ ימות ⬅ ☁️ Render ⬅ 🤖 Gemini ⬅ 🔊 תשובה בקול</p><details class="gl"><summary class="sm" style="cursor:pointer">מה זה כל הדברים האלה?</summary><div><b>Gemini</b> הוא המוח של גוגל.</div><div><b>GitHub</b> הוא ארון קבצים באינטרנט.</div><div><b>Render</b> הוא מחשב באינטרנט שמריץ את השרת כל היום.</div><div><b>שלוחה</b> היא תפריט בטלפון.</div><div><b>טוקן</b> הוא מפתח שאומר לקו: מותר להיכנס.</div></details><p style="text-align:center"><b>מה צריך? 4 חשבונות בחינם:</b></p>'+OL([L(YM,'ימות המשיח'),L(AIS,'Google AI Studio'),L('https://github.com/signup','GitHub'),L('https://dashboard.render.com/register','Render')])+'<p class="sm" style="text-align:center">ועוד הקובץ <b>קו-AI-קוד-מעודכן.zip</b>.</p>')},
 
 function(){return pg('🔑','מפתחות וסיסמאות','מעתיקים ומדביקים. הכול נשאר רק בדף הזה.',
 '<p><b>מפתח ראשון של Gemini</b></p>'+OL(['לוחצים: '+L(AIS,'AI Studio')+' ומתחברים','לוחצים <b>Create API key</b>, מעתיקים ומדביקים:'])+field('k1','','AIza...')+
@@ -187,6 +190,37 @@ OL(['בוחרים קוד אישי (4 ספרות או יותר) ואת הטלפו
 'מחכים עד Live, ומתקשרים לשלוחה 5. מקישים את הקוד האישי וסולמית, ואז אומרים “תקריא לי את המיילים החדשים”'])+
 OK('ב-Logs של Render מחפשים [diag] ורואים “אישי: פעיל”.')+'<details class="gl"><summary class="sm" style="cursor:pointer">מה עוד אפשר להגיד?</summary><div>📧 “תחפש מייל מדני”, “תענה לו שאני בדרך”</div><div>📁 “תחפש בדרייב את החוזה”, “תשמיע את הקובץ”</div><div>📅 “מה יש לי מחר?”, “תקבע פגישה”</div><div>👤 “מה המספר של דני?”</div><div>✅ “תוסיף משימה לקנות חלב”</div><div>🎙️ “תשמור את הפודקאסט בדרייב”</div></details><p class="sm">כל דבר ששולח או מוחק מוקרא קודם, ומתבצע רק אחרי שאומרים “כן”.</p>')},
 
+
+function(){return pg('🗂️','שומרים את פרופיל Chrome','הדפדפן לא צריך להישאר פתוח. שומרים את הפרופיל באופן מוצפן כדי שאפשר יהיה להחזיר אותו אחרי הפעלה מחדש.',
+'<p class="flow">🖥️ Chrome → 🔐 הצפנה → ☁️ Google Drive → 🔄 שחזור אוטומטי</p>'+
+OL([
+'בשלבים הקודמים יצרתם חיבור Google. ודאו שב-Render כבר קיימים GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET ו-GOOGLE_REFRESH_TOKEN, ושהרשאת Drive נבחרה במסך ההרשאות.',
+'יוצרים מפתח הצפנה פרטי. לחצו על הכפתור פעם אחת. המפתח נוצר במחשב שלכם ואינו נשלח מכאן לשום מקום:',
+'<button type="button" class="go" onclick="genBackupKey()">🎲 צור מפתח הצפנה</button>'+code(envBackup(),'id="backupenv"'),
+'ב-Render פותחים את השירות kav-ai ← Environment. מוסיפים את שתי השורות מהתיבה. לא מוחקים את המשתנים שכבר קיימים.',
+'שומרים את השינויים ומפעילים פריסה. לאחר מכן פותחים את Render Logs ומחפשים שורה שמתחילה ב-[אחסון]. אחרי התחברות ל-Chrome צריך להופיע גם "גיבוי Chrome מוצפן נשמר".'
+])+
+'<div class="warn">שמרו את PROFILE_BACKUP_KEY במקום פרטי ובטוח. בלי המפתח הזה אי אפשר לשחזר גיבויים קיימים. אין לשלוח אותו לאיש ואין להכניס אותו ל-GitHub.</div>'+
+'<div class="warn">בהפעלה הראשונה שבה מתקינים את מנגנון הגיבוי, הפרופיל הישן שנמצא רק באחסון הזמני של Render עלול להימחק בפריסה. אם Chrome כבר מחובר לחשבון, ייתכן שתצטרכו להתחבר אליו מחדש פעם אחת לאחר הפריסה. מהגיבוי הראשון ואילך הפרופיל יישמר בענן.</div>'+
+'<details class="gl"><summary class="sm" style="cursor:pointer">גיליון Google Sheets למעקב (לא חובה)</summary>'+
+'<div>אפשר ליצור גיליון פרטי ולשמור בו מעקב בלבד: שם השירות, מצב החיבור, מועד הגיבוי האחרון, תאריך בדיקה והערות.</div>'+
+'<div>אין להכניס לגיליון ערכי cookies, סיסמאות, Refresh Tokens, PIN או מפתחות. הגיליון הזה הוא מעקב ידני בלבד; הוא אינו מעביר עוגיות ואינו משנה את ההתחברות בדפדפן.</div>'+
+'<div class="tbl"><div><b>שירות</b>Chrome</div><div><b>מצב</b>מחובר / לבדיקה</div><div><b>גיבוי</b>תאריך ושעה</div><div><b>הערות</b>טקסט בלבד</div></div>'+
+field('sheetLink','קישור לגיליון מעקב (רשות)','https://docs.google.com/spreadsheets/d/...')+
+'<button type="button" class="back" onclick="sheetOpen()">פתח את הגיליון</button></details>'+
+'<p class="sm">הגיבוי נשמר בתיקייה פרטית בחשבון Google. הוא כולל את פרופיל Chrome ואת הגדרות Chrome Remote Desktop, כשהם מוצפנים לפני ההעלאה.</p>')},
+function(){return pg('🖥️','מחברים Chrome Desktop','מחברים את שולחן העבודה של Render לחשבון Chrome Remote Desktop שלכם.',
+'<p class="flow">🔑 קוד חד־פעמי → ⚙️ GitHub Actions → ☁️ Render → 🖥️ Chrome Desktop</p>'+
+OL([
+'ב-Render פותחים Environment ומעתיקים את הערך של ADMIN_TOKEN. לא שולחים אותו בצ׳אט.',
+'ב-GitHub פותחים '+L('https://github.com/mastik1350-cyber/PPPP/settings/secrets/actions','Settings → Secrets and variables → Actions')+' ומוסיפים שני Repository secrets: <b>ADMIN_TOKEN</b> (הערך שהעתקתם מ-Render) ו-<b>CRD_PIN</b> (PIN פרטי בן 6 ספרות או יותר).',
+'פותחים '+L('https://remotedesktop.google.com/headless','Chrome Remote Desktop – Set up via SSH')+' ומתחילים הגדרת מחשב חדש. מעתיקים רק את הקוד שמופיע אחרי --code=; לא מעתיקים את כל הפקודה ולא שולחים את הקוד לאיש.',
+'מיד לאחר יצירת הקוד פותחים את '+L('https://github.com/mastik1350-cyber/PPPP/actions/workflows/connect-crd.yml','GitHub Actions – Connect Chrome Remote Desktop')+'. לוחצים Run workflow, מדביקים את הקוד בשדה crd_code ומפעילים.',
+'בסיום פותחים '+L('https://remotedesktop.google.com/access','Chrome Remote Desktop – My computers')+' ובוחרים במחשב בשם <b>kav-ai</b>. מזינים את ה-PIN שקבעתם.'
+])+
+OK('כשחיבור Chrome Desktop מוכן, אפשר לראות ולשלוט בדפדפן המרוחק. פרטי הצימוד ייכללו בגיבוי המוצפן ל-Google Drive.')+
+'<div class="warn">הקוד החד־פעמי פג במהירות. הכינו מראש את שני ה-Secrets ורק אז צרו קוד והפעילו את ה-Workflow. לעולם אל תכניסו את ADMIN_TOKEN או PIN לקובץ HTML או ל-GitHub כטקסט רגיל.</div>'+
+'<p class="sm">אם ה-Workflow נכשל, פותחים אותו בלשונית Actions וקוראים את הודעת השגיאה בלי לפרסם סודות.</p>')},
 function(){return pg('🎉🏆🎉','כל הכבוד!','משהו לא עובד? ב-Render פותחים Logs ומחפשים [diag].','<p style="text-align:center;font-size:20px">בניתם טלפון חכם!</p><details class="gl"><summary class="sm" style="cursor:pointer">בעיות נפוצות</summary><div>“אישי: לא פעיל”: חסר פתק של גוגל, הקוד האישי או מספר הטלפון.</div><div>unauthorized_client: המזהה, הסוד והטוקן לא מאותו Client. מפיקים טוקן חדש.</div><div>הקו הפסיק לגשת למייל אחרי שבוע: לא לחצתם Publish app. עושים זאת ומפיקים טוקן חדש.</div><div>הטוקן מתחיל ב-4/: זה לא הוא. צריך את זה שמתחיל ב-1//.</div><div>אפשר לבדוק את כל החיבורים בכתובת '+esc(url('/selftest'))+'</div></details><div class="row"><button class="go" onclick="boom(this)">עוד כוכבים! ⭐</button><button class="back" onclick="if(confirm(\'להתחיל מההתחלה?\')){S.done={};S.i=0;save();draw()}">מההתחלה</button></div>')}];
 function draw(){document.getElementById('pb').style.width=Math.round(S.i/TOTAL*100)+'%';
 var h='';for(var n=0;n<=TOTAL;n++)h+='<div class="dot'+(S.done[n]?' ok':'')+(n==S.i?' now':'')+'" onclick="go('+n+')">'+(S.done[n]?'✔':ICON[n])+'</div>';document.getElementById('path').innerHTML=h;
