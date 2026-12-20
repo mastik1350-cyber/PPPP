@@ -1,0 +1,25 @@
+name: Check Chrome Remote Desktop status
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/check-crd-status.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check pairing status on Render
+        env:
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+        run: |
+          set -eu
+          test -n "$ADMIN_TOKEN"
+          curl --fail-with-body --silent --show-error \
+            --url "https://kav-ai-34kf.onrender.com/browser/crd-status" \
+            --header "x-admin-token: $ADMIN_TOKEN" \
+            | jq '{available, paired}'
