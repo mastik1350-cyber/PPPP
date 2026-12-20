@@ -106,11 +106,15 @@ Chrome שומר נתוני פרופיל בדיסק המקומי שלו. אין �
 
 ## חיבור Chrome Remote Desktop ממאגר GitHub אישי
 
-קובץ `.github/workflows/connect-crd.yml` מיועד לכל התקנה עצמאית. הוא אינו מכיל כתובת Render קבועה: בעת הפעלת GitHub Actions מזינים בשדה `render_service_url` את כתובת שירות Render האישי (בצורת `https://שם-השירות.onrender.com`). הפעולה בודקת שהכתובת היא של שירות Render לפני שהיא שולחת את בקשת הצימוד.
+קובץ `.github/workflows/connect-crd.yml` מיועד לכל התקנה עצמאית. הוא אינו מכיל כתובת Render קבועה: כתובת Render אינה מוזנת בכל הפעלה. מגדירים פעם אחת במאגר האישי Repository variable בשם `RENDER_SERVICE_URL` ובו כתובת השירות (בצורת `https://שם-השירות.onrender.com`). הפעולה קוראת את המשתנה ובודקת שהכתובת מסתיימת ב־`.onrender.com` לפני שהיא שולחת את בקשת הצימוד.
 
-במאגר GitHub האישי יש להגדיר תחת **Settings → Secrets and variables → Actions** שני Repository secrets:
+במאגר GitHub האישי יש להגדיר תחת **Settings → Secrets and variables → Actions**:
 
+**Repository secrets:**
 - `ADMIN_TOKEN` — הערך של השירות האישי ב־Render.
 - `CRD_PIN` — קוד PIN פרטי בן שש ספרות או יותר.
+
+**Repository variable:**
+- `RENDER_SERVICE_URL` — כתובת השירות האישי ב־Render, למשל `https://my-kav-ai.onrender.com`.
 
 אין להעתיק כתובת Render, סוד או פרטי צימוד ממאגר של אדם אחר. כל חבר פורום עובד עם המאגר, השירות והסודות שלו.
