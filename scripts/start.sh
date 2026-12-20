@@ -11,6 +11,10 @@ CRD_SESSION_BIN="/opt/google/chrome-remote-desktop/chrome-remote-desktop"
 tail -n 0 -F /tmp/crd-host.log &
 
 mkdir -p "$PROFILE" "$CRD_CONFIG_DIR"
+
+# Start the system D-Bus before either graphical Chrome process needs it.
+mkdir -p /run/dbus
+dbus-daemon --system --fork >/tmp/dbus-system.log 2>&1 || echo "[dbus] system bus did not start; see /tmp/dbus-system.log" >&2
 # CRD calls pam_acct_mgmt() for its dedicated service account on each
 # connection. In this restricted container, pam_unix cannot reliably perform
 # its shadow-helper privilege transition. Permit only the dedicated CRD user
