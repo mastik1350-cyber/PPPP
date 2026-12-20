@@ -1,5 +1,7 @@
 # Kav AI + Chromium with a persistent profile (for YouTube cookies)
-FROM node:22-bookworm-slim
+# Debian Trixie is required by Google's current Chrome Remote Desktop package,
+# which depends on the newer t64 system libraries unavailable in Bookworm.
+FROM node:22-trixie-slim
 ENV DEBIAN_FRONTEND=noninteractive \
     PUPPETEER_SKIP_DOWNLOAD=1 \
     CHROME_PATH=/usr/bin/chromium \
