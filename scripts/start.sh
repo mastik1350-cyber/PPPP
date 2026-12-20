@@ -6,6 +6,10 @@ CRD_HOME="/home/crd"
 CRD_CONFIG_DIR="$CRD_HOME/.config/chrome-remote-desktop"
 CRD_SESSION_BIN="/opt/google/chrome-remote-desktop/chrome-remote-desktop"
 
+# Forward Chrome Remote Desktop's own diagnostics to Render logs.
+: > /tmp/crd-host.log
+tail -n 0 -F /tmp/crd-host.log &
+
 mkdir -p "$PROFILE" "$CRD_CONFIG_DIR"
 cat > "$CRD_HOME/.chrome-remote-desktop-session" <<'EOF'
 #!/bin/sh
