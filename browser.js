@@ -38,13 +38,85 @@ function crdSessionScript() {
   fs.writeFileSync(f, sh, { mode: 0o755 });
   fs.chownSync(f, 10001, 10001);
 }
-function crdStatus() {
-  if (!CRD_AVAILABLE) return { available: false };
-  const dir = path.join(CRD_HOME, '.config', 'chrome-remote-desktop');
-  let paired = false;
-  try { paired = fs.readdirSync(dir).some(n => /^host#/.test(n)); } catch (e) {}
-  return { available: true, paired, displayReady: fs.existsSync('/tmp/.X11-unix/X20') };
+const CRD_CONFIG_DIR = path.join(CRD_HOME, '.config', 'chrome-remote-desktop');
+
+function crdConfigPath() {
+  try {
+    const name = fs.readdirSync(CRD_CONFIG_DIR).filter(n => /^host#.+\\.json$/.test(n)).sort()[0];
+    return name ? path.join(CRD_CONFIG_DIR, name) : null;
+  } catch (_) { return null; }
 }
+
+function crdLog(stage, details = {}) {
+  console.log('[CRD] ' + JSON.stringify({ time: new Date().toISOString(), stage, ...details }));
+}
+
+function memorySnapshot() {
+  const mem = process.memoryUsage();
+  const read = p => { try { return fs.readFileSync(p, 'utf8').trim(); } catch (_) { return null; } };
+  const current = read('/sys/fs/cgroup/memory.current');
+  const limit = read('/sys/fs/cgroup/memory.max');
+  return {
+    pid: process.pid,
+    uptimeSeconds: Math.round(process.uptime()),
+    rssMiB: Math.round(mem.rss / 1048576),
+    heapUsedMiB: Math.round(mem.heapUsed / 1048576),
+    cgroupCurrentMiB: current && /^\\d+$/.test(current) ? Math.round(Number(current) / 1048576) : null,
+    cgroupLimitMiB: limit && /^\\d+$/.test(limit) ? Math.round(Number(limit) / 1048576) : null
+  };
+}
+
+function runCrdCheck(configPath, flag, timeoutMs = 5000) {
+  return new Promise(resolve => {
+    if (!configPath) return resolve({ ok: false, exitCode: null, stdout: '', stderr: 'no config file' });
+    execFile('/usr/bin/sudo',
+      ['-u', CRD_USER, '-H', 'env', 'HOME=' + CRD_HOME, 'DISPLAY=',
+        CRD_SESSION_BIN, flag, '--config=' + configPath],
+      { timeout: timeoutMs, maxBuffer: 16 * 1024, env: { ...process.env, DISPLAY: '' } },
+      (err, stdout, stderr) => resolve({
+        ok: !err,
+        exitCode: err ? (Number.isInteger(err.code) ? err.code : null) : 0,
+        timedOut: !!(err && err.killed),
+        stdout: String(stdout || '').trim().slice(0, 400),
+        stderr: String(stderr || '').trim().slice(0, 400)
+      }));
+  });
+}
+
+async function crdStatus() {
+  if (!CRD_AVAILABLE) return { available: false, paired: false, daemonRunning: false, displayReady: false, ready: false };
+  const configPath = crdConfigPath();
+  const paired = !!configPath;
+  const daemon = paired ? await runCrdCheck(configPath, '--check-running') : { ok: false };
+  const status = paired ? await runCrdCheck(configPath, '--get-status') : { stdout: 'NOT_CONFIGURED', stderr: '' };
+  const displayReady = fs.existsSync('/tmp/.X11-unix/X20') &&
+    await new Promise(resolve => execFile('/usr/bin/xdpyinfo', ['-display', CRD_DISPLAY], { timeout: 2500 }, err => resolve(!err)));
+  return {
+    available: true, paired,
+    configFile: configPath ? path.basename(configPath) : null,
+    daemonRunning: !!daemon.ok,
+    daemonStatus: status.stdout || (daemon.ok ? 'RUNNING' : 'NOT_RUNNING'),
+    daemonCheckExitCode: daemon.exitCode ?? null,
+    daemonCheckTimedOut: !!daemon.timedOut,
+    daemonError: daemon.stderr || '',
+    displayReady,
+    ready: paired && !!daemon.ok && displayReady
+  };
+}
+
+function waitForCrdDaemon(configPath, timeoutMs = 30000) {
+  const deadline = Date.now() + timeoutMs;
+  return new Promise(resolve => {
+    const check = async () => {
+      const result = await runCrdCheck(configPath, '--check-running');
+      if (result.ok) return resolve(true);
+      if (Date.now() >= deadline) return resolve(false);
+      setTimeout(check, 1000);
+    };
+    check();
+  });
+}
+
 function waitForCrdDisplay(timeoutMs = 60000) {
   const deadline = Date.now() + timeoutMs;
   return new Promise(resolve => {
@@ -56,22 +128,26 @@ function waitForCrdDisplay(timeoutMs = 60000) {
     check();
   });
 }
-function startCrdHost() {
+
+function startCrdHost(configPath) {
   const { spawn } = require('child_process');
   const log = '/tmp/crd-host.log';
   const fd = fs.openSync(log, 'a', 0o600);
+  crdLog('daemon_spawn_requested', { configFile: path.basename(configPath) });
   const child = spawn('/usr/bin/sudo',
     ['-u', CRD_USER, '-H', 'env', 'HOME=' + CRD_HOME, 'DISPLAY=',
       'XDG_SESSION_CLASS=user', 'XDG_SESSION_TYPE=x11',
       'CHROME_REMOTE_DESKTOP_USE_XVFB=1',
       'CHROME_REMOTE_DESKTOP_DEFAULT_DESKTOP_SIZES=1280x800',
-      CRD_SESSION_BIN, '--start', '--child-process', '--new-session', '--foreground'],
+      CRD_SESSION_BIN, '--start', '--child-process', '--new-session', '--foreground',
+      '--config=' + configPath],
     { detached: true, stdio: ['ignore', fd, fd], env: { ...process.env, DISPLAY: '' } });
-  child.on('error', e => {
-    try { fs.appendFileSync(log, '\\nCRD launch error: ' + String(e.message || e)); } catch (_) {}
-  });
+  child.once('spawn', () => crdLog('daemon_spawned', { pid: child.pid }));
+  child.once('error', e => crdLog('daemon_spawn_error', { message: String(e.message || e) }));
+  child.once('exit', (code, signal) => crdLog('daemon_exited', { code, signal }));
   child.unref();
   try { fs.closeSync(fd); } catch (_) {}
+  return child.pid;
 }
 
 let puppeteer = null;
@@ -218,6 +294,16 @@ function status() {
 }
 
 function start() {
+  const snapshot = memorySnapshot();
+  console.log('[RUNTIME] ' + JSON.stringify({ time: new Date().toISOString(), ...snapshot }));
+  setInterval(() => {
+    const m = memorySnapshot();
+    const high = m.cgroupCurrentMiB !== null && m.cgroupLimitMiB
+      ? m.cgroupCurrentMiB / m.cgroupLimitMiB >= 0.85
+      : m.rssMiB >= 435;
+    console.log('[RUNTIME] ' + JSON.stringify({ time: new Date().toISOString(), level: high ? 'WARN' : 'INFO', ...m }));
+  }, 60000).unref();
+  crdLog('browser_module_start', { crdAvailable: CRD_AVAILABLE, browserAvailable: AVAILABLE, display: process.env.DISPLAY || null });
   if (!AVAILABLE) { console.log('[דפדפן] כבוי (' + (OFF ? 'BROWSER=off' : !puppeteer ? 'puppeteer-core לא מותקן' : 'Chrome לא נמצא ב-' + CHROME) + ')'); return; }
   const run = (name, fn) => fn().then(() => {
     if (state.loggedIn === false) console.error('[דפדפן] הפרופיל לא מחובר לחשבון גוגל: לבצע את ההתחברות החד-פעמית (README-BROWSER.md)');
@@ -255,7 +341,7 @@ $('f').addEventListener('submit',async e=>{e.preventDefault();$('b').disabled=tr
 const token=$('t').value, code=$('c').value, pin=$('p').value;
 try{const r=await fetch('/browser/crd-pair',{method:'POST',headers:{'Content-Type':'application/json','x-admin-token':token},body:JSON.stringify({code,pin}),cache:'no-store'});
 const d=await r.json();msg.textContent=r.ok?'הבקשה נשלחה. בודק את מצב החיבור...':('שגיאה: '+(d.error||r.status));
-if(r.ok){const s=await fetch('/browser/crd-status',{headers:{'x-admin-token':token},cache:'no-store'});const v=await s.json();msg.textContent=v.paired?'החיבור הושלם. כעת פתח את Chrome Remote Desktop ובדוק את המחשב kav-ai.':('הבקשה התקבלה, אך החיבור עדיין לא אושר. מצב: '+JSON.stringify(v));}
+if(r.ok){const s=await fetch('/browser/crd-status',{headers:{'x-admin-token':token},cache:'no-store'});const v=await s.json();msg.textContent=v.ready?'שירות CRD ושולחן העבודה פועלים. בדוק אם kav-ai מופיע ברשימת המחשבים.':('הבקשה התקבלה אך החיבור לא מוכן. paired='+v.paired+', daemon='+v.daemonStatus+', display='+v.displayReady+'.');}else{msg.textContent='החיבור נכשל בשלב '+(d.stage||'לא ידוע')+': '+(d.error||r.status)+'\\nמזהה בדיקה: '+(d.requestId||'לא זמין');}
 }catch(_){msg.textContent='לא ניתן ליצור קשר עם השרת. נסה שוב.'}
 $('c').value='';$('p').value='';$('t').value='';$('b').disabled=false;
 });
@@ -293,9 +379,17 @@ $('c').value='';$('p').value='';$('t').value='';$('b').disabled=false;
       res.status(500).json({ error: String(e && e.message || e).slice(0, 200) });
     } finally { fs.rm(tgz, { force: true }, () => {}); }
   });
-  app.get('/browser/crd-status', (req, res) => {
+  app.get('/browser/crd-status', async (req, res) => {
     if (!authed(req)) return res.status(403).json({ error: 'ADMIN_TOKEN לא הוגדר או שגוי' });
-    res.json(crdStatus());
+    try {
+      const crd = await crdStatus();
+      const runtime = memorySnapshot();
+      crdLog('status_checked', { paired: crd.paired, daemonRunning: crd.daemonRunning, displayReady: crd.displayReady, runtime });
+      res.json({ ...crd, runtime });
+    } catch (e) {
+      crdLog('status_check_failed', { message: String(e.message || e) });
+      res.status(500).json({ error: String(e && e.message || e).slice(0, 250) });
+    }
   });
   // body (JSON): { code, pin }. code: the one-time code from https://remotedesktop.google.com/headless
   // (press "Begin" there, choose the Google account, and copy the code — it expires in under a minute, so
@@ -309,12 +403,18 @@ $('c').value='';$('p').value='';$('t').value='';$('b').disabled=false;
     if (!/^[0-9]{6,}$/.test(pin)) return res.status(400).json({ error: 'pin חייב להיות לפחות 6 ספרות' });
     const previousDisplay = process.env.DISPLAY;
     const previousBrowserView = process.env.BROWSER_VIEW;
+    const requestId = crypto.randomBytes(6).toString('hex');
+    const startedAt = Date.now();
+    let stage = 'request_received';
+    crdLog('pair_request_received', { requestId, codeLength: code.length, pinLength: pin.length });
     try {
       crdSessionScript();
       // Register as the unprivileged CRD user. --no-start writes the host config
       // but deliberately skips the systemd step; we start the host below in
       // Chromium's supported --child-process mode instead.
       await queue(async () => { await closeBrowser(); });
+      stage = 'registration_command';
+      crdLog('registration_started', { requestId });
       const output = await new Promise((resolve, reject) => {
         execFile('/usr/bin/sudo',
           ['-u', CRD_USER, '-H', 'env', 'HOME=' + CRD_HOME, 'DISPLAY=',
@@ -327,26 +427,47 @@ $('c').value='';$('p').value='';$('t').value='';$('b').disabled=false;
           (err, stdout, stderr) => {
             const text = (String(stdout || '') + '\\n' + String(stderr || ''))
               .split(code).join('[redacted]').split(pin).join('[redacted]').trim();
-            if (err) return reject(new Error(text.slice(-1400) || String(err.message || err)));
+            if (err) {
+              crdLog('registration_failed', { requestId, durationMs: Date.now() - startedAt, exitCode: err.code || null, timedOut: !!err.killed, output: text.slice(-700) });
+              return reject(new Error(text.slice(-900) || String(err.message || err)));
+            }
+            crdLog('registration_command_finished', { requestId, durationMs: Date.now() - startedAt, output: text.slice(-700) });
             resolve(text);
           });
       });
-      if (!crdStatus().paired) throw new Error(output || 'Chrome Remote Desktop did not create a host configuration');
-      startCrdHost();
-      if (!(await waitForCrdDisplay(60000))) {
+      stage = 'config_check';
+      const configPath = crdConfigPath();
+      if (!configPath) throw new Error(output || 'פקודת ההרשמה הסתיימה אך לא נמצא קובץ host#*.json');
+      crdLog('registration_completed', { requestId, durationMs: Date.now() - startedAt, configFile: path.basename(configPath), output: output.slice(-700) });
+
+      stage = 'daemon_start';
+      startCrdHost(configPath);
+      if (!(await waitForCrdDaemon(configPath, 30000))) {
+        const daemon = await runCrdCheck(configPath, '--get-status');
         let log = '';
-        try { log = fs.readFileSync('/tmp/crd-host.log', 'utf8').slice(-1400); } catch (_) {}
-        throw new Error('ההרשמה נשמרה אך שולחן העבודה לא עלה: ' + log);
+        try { log = fs.readFileSync('/tmp/crd-host.log', 'utf8').slice(-700); } catch (_) {}
+        throw new Error('תהליך CRD לא נשאר פעיל. מצב: ' + (daemon.stdout || daemon.stderr || 'לא ידוע') + '. יומן: ' + log);
       }
+
+      stage = 'display_wait';
+      if (!(await waitForCrdDisplay(60000))) throw new Error('תהליך CRD פועל, אך התצוגה :20 לא עלתה. בדוק את יומן CRD ב־Render.');
+
+      stage = 'chromium_launch';
       process.env.DISPLAY = CRD_DISPLAY;
       process.env.BROWSER_VIEW = '1';
       const b = await launch();
-      res.json({ ...crdStatus(), browserVisible: !!(b && b.connected), output });
+      const status = await crdStatus();
+      if (!status.ready || !(b && b.connected)) throw new Error('הבדיקה הסופית נכשלה: ' + JSON.stringify(status));
+      stage = 'completed';
+      crdLog('pair_completed', { requestId, durationMs: Date.now() - startedAt, runtime: memorySnapshot() });
+      res.json({ ...status, browserVisible: true, requestId, durationMs: Date.now() - startedAt, output: output.slice(-700) });
     } catch (e) {
       process.env.DISPLAY = previousDisplay || '';
       process.env.BROWSER_VIEW = previousBrowserView || '';
-      try { await launch(); } catch (_) {}
-      res.status(500).json({ ...crdStatus(), error: String(e && e.message || e).slice(0, 1800) });
+      try { await launch(); } catch (restoreError) { crdLog('browser_restore_failed', { requestId, message: String(restoreError.message || restoreError) }); }
+      const status = await crdStatus().catch(() => ({ paired: false, ready: false }));
+      crdLog('pair_failed', { requestId, stage, durationMs: Date.now() - startedAt, error: String(e && e.message || e).slice(0, 1200), crd: status, runtime: memorySnapshot() });
+      res.status(500).json({ ...status, stage, requestId, durationMs: Date.now() - startedAt, runtime: memorySnapshot(), error: String(e && e.message || e).slice(0, 1200) });
     }
   });
 }

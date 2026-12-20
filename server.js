@@ -4314,8 +4314,19 @@ app.use((err, req, res, next) => {
   console.error('express', err && err.message);
   if (!res.headersSent) res.type('text/plain').send('id_list_message=t-' + problemSay(undefined, err, 'express'));
 });
-process.on('unhandledRejection', e => { console.error('unhandledRejection', e && e.message); problemLog('שגיאה לא מטופלת', e); });
-process.on('uncaughtException', e => { console.error('uncaughtException', e && e.message); try { problemLog('קריסה בלתי צפויה', e); } catch (x) {} });
+process.on('unhandledRejection', e => {
+  console.error('[PROCESS] unhandledRejection', e && (e.stack || e.message || e));
+  console.error('[PROCESS] memory', JSON.stringify(process.memoryUsage()), 'uptimeSeconds=' + Math.round(process.uptime()));
+  problemLog('שגיאה לא מטופלת', e);
+});
+process.on('uncaughtExceptionMonitor', e => {
+  console.error('[PROCESS] uncaughtExceptionMonitor', e && (e.stack || e.message || e));
+  console.error('[PROCESS] memory', JSON.stringify(process.memoryUsage()), 'uptimeSeconds=' + Math.round(process.uptime()));
+});
+process.on('uncaughtException', e => {
+  console.error('uncaughtException', e && (e.stack || e.message || e));
+  try { problemLog('קריסה בלתי צפויה', e); } catch (x) {}
+});
 
 app.listen(process.env.PORT || 3000, () => {
   console.log('kav-ai up');
