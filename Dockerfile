@@ -12,7 +12,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates tar fonts-liberation fonts-noto-core \
       xvfb x11vnc novnc websockify chromium dbus-x11 curl gnupg \
-      pulseaudio pulseaudio-utils \
+      pulseaudio pulseaudio-utils sudo \
  && rm -rf /var/lib/apt/lists/*
 
 # Chrome Remote Desktop (optional, paired via the /browser/crd-pair HTTP route in browser.js — Render's free
@@ -26,6 +26,11 @@ RUN curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor
       > /etc/apt/sources.list.d/chrome-remote-desktop.list \
  && apt-get update && apt-get install -y --no-install-recommends chrome-remote-desktop \
  && rm -rf /var/lib/apt/lists/*
+
+# Chrome Remote Desktop must run under a regular Linux user, not root.
+RUN getent group chrome-remote-desktop >/dev/null 2>&1 || groupadd --system chrome-remote-desktop
+RUN useradd --create-home --uid 10001 --shell /bin/bash crd \
+ && usermod -aG chrome-remote-desktop crd
 
 WORKDIR /app
 COPY package.json package-lock.json ./
