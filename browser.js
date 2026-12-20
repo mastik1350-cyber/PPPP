@@ -52,6 +52,22 @@ function crdLog(stage, details = {}) {
   console.log('[CRD] ' + JSON.stringify({ time: new Date().toISOString(), stage, ...details }));
 }
 
+function topProcessMemory(limit = 8) {
+  const rows = [];
+  let pids = [];
+  try { pids = fs.readdirSync('/proc').filter(x => /^\d+$/.test(x)); } catch (_) { return rows; }
+  for (const pid of pids) {
+    try {
+      const status = fs.readFileSync('/proc/' + pid + '/status', 'utf8');
+      const rss = /^VmRSS:\s+(\d+)\s+kB$/m.exec(status);
+      if (!rss) continue;
+      const command = fs.readFileSync('/proc/' + pid + '/cmdline', 'utf8').replace(/\0/g, ' ').trim().slice(0, 160);
+      rows.push({ pid: Number(pid), rssMiB: Math.round(Number(rss[1]) / 1024), command: command || '[kernel]' });
+    } catch (_) {}
+  }
+  return rows.sort((a, b) => b.rssMiB - a.rssMiB).slice(0, limit);
+}
+
 function memorySnapshot() {
   const mem = process.memoryUsage();
   const read = p => { try { return fs.readFileSync(p, 'utf8').trim(); } catch (_) { return null; } };
@@ -352,7 +368,10 @@ function start() {
     const high = m.cgroupCurrentMiB !== null && m.cgroupLimitMiB
       ? m.cgroupCurrentMiB / m.cgroupLimitMiB >= 0.85
       : m.rssMiB >= 435;
-    console.log('[RUNTIME] ' + JSON.stringify({ time: new Date().toISOString(), level: high ? 'WARN' : 'INFO', ...m }));
+    console.log('[RUNTIME] ' + JSON.stringify({
+      time: new Date().toISOString(), level: high ? 'WARN' : 'INFO', ...m,
+      ...(high ? { topProcesses: topProcessMemory(8) } : {})
+    }));
   }, 60000).unref();
   crdLog('browser_module_start', { crdAvailable: CRD_AVAILABLE, browserAvailable: AVAILABLE, display: process.env.DISPLAY || null });
   if (!AVAILABLE) { console.log('[דפדפן] כבוי (' + (OFF ? 'BROWSER=off' : !puppeteer ? 'puppeteer-core לא מותקן' : 'Chrome לא נמצא ב-' + CHROME) + ')'); return; }
