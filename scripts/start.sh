@@ -111,7 +111,8 @@ fi
 if [ -z "${DISPLAY:-}" ]; then
   Xvfb :99 -screen 0 1024x640x24 -nolisten tcp &
   export DISPLAY=:99
-  export BROWSER_VIEW=1
+  # Keep the fallback Chrome headless until a CRD pairing request explicitly
+  # switches DISPLAY to :20. This avoids racing two visible Chrome windows.
   sleep 2
 fi
 
