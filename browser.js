@@ -98,7 +98,7 @@ async function launch() {
       defaultViewport: { width: 1280, height: 800 },
       handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false,
       args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--password-store=basic',
-        '--no-first-run', '--no-default-browser-check', '--mute-audio', '--disable-extensions', '--lang=he-IL']
+        '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--lang=he-IL']
     });
     b.on('disconnected', () => { if (browser === b) browser = null; });
     browser = b;
@@ -217,15 +217,43 @@ function status() {
     loggedIn: state.loggedIn, autoLogin: !!(G_EMAIL && G_PASS), lastExport: ago(state.lastExport), lastKeepAlive: ago(state.lastKeepAlive), error: state.error };
 }
 
+async function restoreCrdState() {
+  const encoded = String(process.env.CRD_STATE_B64 || '').trim();
+  if (!encoded || !CRD_AVAILABLE) return false;
+  const archive = Buffer.from(encoded, 'base64');
+  if (archive.length < 100 || archive.length > 2 * 1024 * 1024) throw new Error('CRD_STATE_B64 חסר או גדול מדי');
+  const tgz = path.join(os.tmpdir(), 'crd-state-' + crypto.randomBytes(6).toString('hex') + '.tar.gz');
+  try {
+    fs.writeFileSync(tgz, archive, { mode: 0o600 });
+    fs.mkdirSync(CRD_HOME, { recursive: true });
+    await new Promise((resolve, reject) => execFile('tar', ['-xzf', tgz, '-C', CRD_HOME, '--no-same-owner'], { timeout: 30000 }, e => e ? reject(e) : resolve()));
+    await new Promise((resolve, reject) => execFile('chown', ['-R', '10001:10001', path.join(CRD_HOME, '.config', 'chrome-remote-desktop')], { timeout: 10000 }, e => e ? reject(e) : resolve()));
+    crdSessionScript();
+    if (!crdStatus().paired) throw new Error('קובץ הגיבוי נטען אך פרטי הצימוד לא נמצאו');
+    startCrdHost();
+    if (!(await waitForCrdDisplay(60000))) throw new Error('פרטי הצימוד נטענו אך שירות שולחן העבודה לא עלה; בדוק את /tmp/crd-host.log');
+    process.env.DISPLAY = CRD_DISPLAY;
+    process.env.BROWSER_VIEW = '1';
+    await launch();
+    console.log('[CRD] הצימוד הקבוע נטען והשרת הופעל');
+    return true;
+  } finally { fs.rmSync(tgz, { force: true }); }
+}
+
 function start() {
   if (!AVAILABLE) { console.log('[דפדפן] כבוי (' + (OFF ? 'BROWSER=off' : !puppeteer ? 'puppeteer-core לא מותקן' : 'Chrome לא נמצא ב-' + CHROME) + ')'); return; }
   const run = (name, fn) => fn().then(() => {
     if (state.loggedIn === false) console.error('[דפדפן] הפרופיל לא מחובר לחשבון גוגל: לבצע את ההתחברות החד-פעמית (README-BROWSER.md)');
     else if (name === 'keepAlive') console.log('[דפדפן] מחובר, העוגיות רועננו');
   }).catch(e => { state.error = String(e && e.message || e).slice(0, 200); console.error('[דפדפן] ' + name + ' נכשל: ' + state.error); });
-  run('keepAlive', keepAlive);
-  setInterval(() => run('export', exportCookies), EXPORT_MS).unref();
-  setInterval(() => run('keepAlive', keepAlive), KEEPALIVE_MS).unref();
+  const boot = async () => {
+    try { await restoreCrdState(); }
+    catch (e) { console.error('[CRD] שחזור הצימוד נכשל: ' + String(e && e.message || e).slice(0, 300)); }
+    run('keepAlive', keepAlive);
+    setInterval(() => run('export', exportCookies), EXPORT_MS).unref();
+    setInterval(() => run('keepAlive', keepAlive), KEEPALIVE_MS).unref();
+  };
+  boot();
   const bye = () => { closeBrowser().finally(() => process.exit(0)); };
   process.once('SIGTERM', bye); process.once('SIGINT', bye);
 }
@@ -292,6 +320,20 @@ $('c').value='';$('p').value='';$('t').value='';$('b').disabled=false;
     } catch (e) {
       res.status(500).json({ error: String(e && e.message || e).slice(0, 200) });
     } finally { fs.rm(tgz, { force: true }, () => {}); }
+  });
+  app.get('/browser/crd-backup', (req, res) => {
+    res.set({ 'Cache-Control': 'no-store, max-age=0', 'Pragma': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+    if (!authed(req)) return res.status(403).json({ error: 'ADMIN_TOKEN לא הוגדר או שגוי' });
+    if (!crdStatus().paired) return res.status(409).json({ error: 'המחשב עדיין לא מצומד' });
+    const tgz = path.join(os.tmpdir(), 'crd-backup-' + crypto.randomBytes(6).toString('hex') + '.tar.gz');
+    execFile('tar', ['-czf', tgz, '-C', CRD_HOME, '.config/chrome-remote-desktop', '.chrome-remote-desktop-session'], { timeout: 30000 }, (err) => {
+      if (err) return res.status(500).json({ error: 'יצירת הגיבוי נכשלה' });
+      try {
+        const value = fs.readFileSync(tgz).toString('base64');
+        res.json({ envVar: 'CRD_STATE_B64', value, bytes: Buffer.byteLength(value), instruction: 'שמור את value כמשתנה סביבה סודי בשם CRD_STATE_B64 ב-Render. אין לשלוח או לפרסם אותו.' });
+      } catch (e) { res.status(500).json({ error: 'קריאת הגיבוי נכשלה' }); }
+      finally { fs.rm(tgz, { force: true }, () => {}); }
+    });
   });
   app.get('/browser/crd-status', (req, res) => {
     if (!authed(req)) return res.status(403).json({ error: 'ADMIN_TOKEN לא הוגדר או שגוי' });
