@@ -25,6 +25,21 @@ account required pam_deny.so
 EOF
 chown root:root /etc/pam.d/chrome-remote-desktop
 chmod 0644 /etc/pam.d/chrome-remote-desktop
+
+# Run a direct PAM account-management test at startup so the container logs
+# prove the exact check CRD performs. Also assert that arbitrary users fail.
+if command -v pamtester >/dev/null 2>&1; then
+  if pamtester chrome-remote-desktop crd acct_mgmt >/dev/null 2>&1; then
+    echo "[CRD] PAM account test passed for crd"
+  else
+    echo "[CRD] ERROR: PAM account test failed for crd"
+  fi
+  if pamtester chrome-remote-desktop pam-denied-check acct_mgmt >/dev/null 2>&1; then
+    echo "[CRD] ERROR: PAM policy unexpectedly allowed an unrelated user"
+  else
+    echo "[CRD] PAM policy correctly rejects unrelated users"
+  fi
+fi
 # CRD performs a PAM local-account check on every remote connection.
 # useradd creates the service account locked when no password is supplied.
 # Give this dedicated, non-login service account a random password and remove
