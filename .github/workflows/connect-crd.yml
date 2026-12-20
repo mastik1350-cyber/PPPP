@@ -7,10 +7,6 @@ on:
         description: "קוד Google החד-פעמי — רק הערך שאחרי --code="
         required: true
         type: string
-      render_service_url:
-        description: "כתובת Render של השירות האישי שלכם, למשל https://my-kav-ai.onrender.com"
-        required: true
-        type: string
 
 jobs:
   connect:
@@ -18,7 +14,7 @@ jobs:
     steps:
       - name: Send pairing details to the personal Render service
         env:
-          RENDER_SERVICE_URL: ${{ inputs.render_service_url }}
+          RENDER_SERVICE_URL: ${{ vars.RENDER_SERVICE_URL }}
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
           CRD_CODE: ${{ inputs.crd_code }}
           CRD_PIN: ${{ secrets.CRD_PIN }}
@@ -28,10 +24,13 @@ jobs:
           test -n "$ADMIN_TOKEN"
           test -n "$CRD_CODE"
           test -n "$CRD_PIN"
-          if ! printf '%s' "$RENDER_SERVICE_URL" | grep -Eq '^https://[a-z0-9-]+\.onrender\.com/?$'; then
-            echo "יש להזין כתובת HTTPS תקינה של שירות Render אישי, ללא נתיב." >&2
-            exit 1
-          fi
+          case "$RENDER_SERVICE_URL" in
+            https://*.onrender.com|https://*.onrender.com/) ;;
+            *)
+              echo "יש להגדיר Repository variable בשם RENDER_SERVICE_URL עם כתובת שירות Render אישית וללא נתיב." >&2
+              exit 1
+              ;;
+          esac
           RENDER_SERVICE_URL="${RENDER_SERVICE_URL%/}"
           echo "::add-mask::$CRD_CODE"
           curl --fail-with-body --silent --show-error \
