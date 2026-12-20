@@ -28,7 +28,7 @@ jobs:
           test -n "$ADMIN_TOKEN"
           test -n "$CRD_CODE"
           test -n "$CRD_PIN"
-          if ! printf '%s' "$RENDER_SERVICE_URL" | grep -Eq '^https://[a-z0-9-]+\\.onrender\\.com/?$'; then
+          if ! printf '%s' "$RENDER_SERVICE_URL" | grep -Eq '^https://[a-z0-9-]+\.onrender\.com/?$'; then
             echo "יש להזין כתובת HTTPS תקינה של שירות Render אישי, ללא נתיב." >&2
             exit 1
           fi
