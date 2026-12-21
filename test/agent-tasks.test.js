@@ -2,29 +2,43 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kav-agent-tasks-'));
-process.env.AGENT_TASK_STORE = path.join(dir, 'tasks.json');
 const tasks = require('../src/google/agent-tasks');
+const remote = [];
+const core = {
+  async gJson(_kind, url) {
+    assert.match(url, /tasks\/v1\/lists\/@default\/tasks/);
+    return { items: remote };
+  },
+  async gJsonReq(_kind, method, url, body) {
+    if (method === 'POST') {
+      const item = { id: 'remote-' + (remote.length + 1), title: body.title, notes: body.notes, status: body.status, due: body.due };
+      remote.push(item);
+      return item;
+    }
+    const id = decodeURIComponent(url.split('/').pop());
+    const item = remote.find(x => x.id === id);
+    assert.ok(item);
+    Object.assign(item, body);
+    return item;
+  }
+};
 
-test('durable agent tasks can be created, listed and cancelled', () => {
+test('background tasks are stored remotely, listed and cancelled', async () => {
   const runAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
-  const created = tasks.createTask({ kind: 'reminder', title: 'בדיקה', run_at: runAt });
+  const created = await tasks.createTask({ kind: 'reminder', title: 'בדיקה', run_at: runAt }, core);
   assert.equal(created.created, true);
-  assert.ok(created.id);
-  assert.equal(tasks.listTasks().length, 1);
-  assert.equal(tasks.listTasks()[0].title, 'בדיקה');
+  assert.equal(created.storage, 'Google Tasks');
+  const listed = await tasks.listTasks(core);
+  assert.equal(listed.length, 1);
+  assert.equal(listed[0].title, 'בדיקה');
 
-  const cancelled = tasks.cancelTask(created.id);
+  const cancelled = await tasks.cancelTask(created.id, core);
   assert.equal(cancelled.cancelled, true);
-  assert.equal(tasks.listTasks().length, 0);
-  assert.match(fs.readFileSync(path.join(dir, 'tasks.json'), 'utf8'), /cancelled/);
+  assert.equal((await tasks.listTasks(core)).length, 0);
 });
 
-test('task validation rejects invalid kinds and past dates', () => {
-  assert.equal(tasks.createTask({ kind: 'unknown', title: 'x', run_at: new Date(Date.now() + 60000).toISOString() }).error, 'kind must be reminder or daily_news');
-  assert.equal(tasks.createTask({ kind: 'reminder', title: 'x', run_at: 'yesterday' }).error, 'run_at must be a future date/time (ISO 8601)');
+test('task validation rejects invalid kinds and past dates', async () => {
+  assert.equal((await tasks.createTask({ kind: 'unknown', title: 'x', run_at: new Date(Date.now() + 60000).toISOString() }, core)).error, 'kind must be reminder or daily_news');
+  assert.equal((await tasks.createTask({ kind: 'reminder', title: 'x', run_at: 'yesterday' }, core)).error, 'run_at must be a future date/time (ISO 8601)');
 });
