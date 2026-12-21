@@ -1,0 +1,46 @@
+services:
+  - type: web
+    name: kav-ai
+    runtime: docker
+    # a persistent disk needs a paid plan. If the server runs out of memory (Chrome + server), move up one plan.
+    plan: starter
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
+    disk:
+      name: chrome-data
+      mountPath: /data
+      sizeGB: 2
+    envVars:
+      - key: CHROME_PROFILE_DIR
+        value: /data/chrome-profile
+      - key: ADMIN_TOKEN
+        sync: false
+      - key: GOOGLE_EMAIL
+        sync: false
+      - key: GOOGLE_PASSWORD
+        sync: false
+      - key: GOOGLE_TOTP_SECRET
+        sync: false
+      - key: TEXT_MODEL
+        value: "gemini-3.5-flash-lite"
+      - key: TEXT_MODEL_FALLBACK
+        value: "gemini-3.1-flash-lite"
+      - key: TTS_MODEL
+        value: "gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts"
+      - key: MAX_WORDS
+        value: "700"
+      - key: HISTORY_EXT
+        value: "9"
+      - key: VOICE
+        value: "Charon"
+      - key: VOICE_FEMALE
+        value: "Kore"
+      - key: GEMINI_API_KEYS
+        sync: false
+      - key: GEMINI_TTS_KEYS
+        sync: false
+      - key: GROQ_API_KEYS
+        sync: false
+      - key: YEMOT_TOKEN
+        sync: false

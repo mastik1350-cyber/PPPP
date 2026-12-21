@@ -1,0 +1,25 @@
+# dependencies and downloaded binaries (yt-dlp is fetched by scripts/install-ytdlp.js)
+node_modules/
+bin/
+
+# secrets: never commit these (put them in Render > Environment)
+.env
+.env.*
+!.env.example
+*.env
+cookies.txt
+
+# Chrome login state (contains the account session)
+chrome-profile/
+profile.tar.gz
+*.tar.gz
+
+# runtime data
+web-data.json
+*.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

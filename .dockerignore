@@ -1,0 +1,17 @@
+node_modules
+bin
+.git
+.github
+.env
+.env.*
+*.env
+cookies.txt
+chrome-profile
+*.tar.gz
+web-data.json
+*.log
+docs
+*.md
+.editorconfig
+.gitattributes
+eslint.config.js
