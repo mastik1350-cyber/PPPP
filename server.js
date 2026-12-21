@@ -2030,7 +2030,7 @@ Object.assign(PERSONAL_STATUS, {
   gmail_attachment_play: 'מביא את הקובץ המצורף', drive_create: 'יוצר בדרייב', drive_rename: 'משנה שם', drive_move: 'מעביר בדרייב', drive_save_attachment: 'שומר בדרייב',
   confirm_action: 'מבצע'
 });
-const PERSONAL_HINT2 = ' כלים נוספים: gmail_modify לשינוי מייל מהרשימה (סימון כנקרא או כלא נקרא, ארכיון, כוכב, ספאם, תוויות, ובשדה thread=true לכל השרשור), gmail_labels להצגת התוויות, gmail_summarize לסיכום מייל, שרשור או המיילים האחרונים ברשימה, gmail_delete להעברת מייל לפח, mail_forward להעברת מייל לנמען (מכין טיוטה כמו mail_draft ונשלח רק באמצעות mail_send אחרי אישור), mail_save_draft לשמירת הטיוטה האחרונה בטיוטות של ג׳ימייל בלי לשלוח, gmail_attachment_play להשמעת קובץ שמע או וידאו שמצורף למייל, drive_create ליצירת תיקייה, מסמך, גיליון או קובץ טקסט, drive_rename לשינוי שם, drive_move להעברה לתיקייה, drive_delete להעברה לפח, drive_share לשיתוף עם כתובת מייל או איש קשר, drive_save_attachment לשמירת קובץ מצורף בדרייב. לחיפוש תיקיות הפעל drive_search עם kind=folder, ולחיפוש בתוך תיקייה העבר את מספרה בשדה parent. מחיקה ושיתוף הם פעולות רגישות: הכלי מחזיר confirmation_required. אמור למשתמש במשפט אחד מה יבוצע ושאל אם לאשר, והפעל את confirm_action רק בתשובה הבאה של המשתמש ורק אחרי שאמר במפורש כן או אישר. אם כלי מחזיר tell_user, אמור זאת למשתמש בקצרה.';
+const PERSONAL_HINT2 = ' כלים נוספים: gmail_modify לשינוי מייל מהרשימה (סימון כנקרא או כלא נקרא, ארכיון, כוכב, ספאם, תוויות, ובשדה thread=true לכל השרשור), gmail_labels להצגת התוויות, gmail_summarize לסיכום מייל, שרשור או המיילים האחרונים ברשימה, gmail_delete להעברת מייל לפח, mail_forward להעברת מייל לנמען (מכין טיוטה כמו mail_draft ונשלח רק באמצעות mail_send אחרי אישור), mail_save_draft לשמירת הטיוטה האחרונה בטיוטות של ג׳ימייל בלי לשלוח, gmail_attachment_play להשמעת קובץ שמע או וידאו שמצורף למייל, drive_create ליצירת תיקייה, מסמך, גיליון או קובץ טקסט, drive_rename לשינוי שם, drive_move להעברה לתיקייה, drive_delete להעברה לפח, drive_share לשיתוף עם כתובת מייל או איש קשר, drive_save_attachment לשמירת קובץ מצורף בדרייב. לחיפוש תיקיות הפעל drive_search עם kind=folder, ולחיפוש בתוך תיקייה העבר את מספרה בשדה parent. מחיקה ושיתוף הם פעולות רגישות: הכלי מחזיר confirmation_required. אמור למשתמש במשפט אחד מה יבוצע ושאל אם לאשר, והפעל את confirm_action רק בתשובה הבאה של המשתמש ורק אחרי שאמר במפורש כן או אישר. אם כלי מחזיר tell_user, אמור זאת למשתמש בקצרה.; יש לך גם agent_task_create ליצירת תזכורת במייל, עדכון חדשות חוזר או שיחת טלפון מתוזמנת דרך ימות המשיח; agent_task_list להצגת משימות ו-agent_task_cancel לביטול. בקש כתובת מייל וזמן מדויק עם אזור זמן למשימות מייל. לשיחת טלפון בקש מספר נמען, נוסח מדויק ומועד, והצג למשתמש את כל הפרטים לקבלת אישור מפורש לפני יצירת המשימה. אין להבטיח ביצוע מדויק בזמן כאשר השירות פועל בתוכנית Render Free.';
 // ---- extra Google services (chat, calendar, contacts, tasks, docs, sheets): see google-extra.js ----
 const GX = require('./google-extra.js')({ gJson, gJsonReq, askConfirm, needScope, cleanLine, EMAIL_RE, resolveContact, ftype, driveApi: DRIVE_API });
 PERSONAL_DECLS.push(...GX.decls);
@@ -2074,6 +2074,56 @@ function playChatFile(s, f) {
   return { status: 'the file will be played right after your reply' };
 }
 const GC = require('./google-chat.js')({ gJson, gJsonReq, gBuffer, askConfirm, needScope, ftype, driveApi: DRIVE_API, playFile: playChatFile, announce });
+
+
+async function sendAgentPhoneCall(phone, message) {
+  const normalized = String(phone || '').replace(/\D/g, '');
+  if (!/^0[2-9]\d{7,8}$/.test(normalized)) throw new Error('Use an Israeli phone number in local format, for example 05XXXXXXXX');
+  const text = String(message || '').replace(/\s+/g, ' ').trim().slice(0, 1200);
+  if (!text) throw new Error('Phone call message is empty');
+  if (!RAW_TOKEN) throw new Error('Yemot credentials are not configured');
+  const params = new URLSearchParams();
+  params.set('token', String(TOKEN));
+  params.set('ttsMode', '1');
+  params.set('phones', JSON.stringify({ [normalized]: { text } }));
+  const r = await http(YM + 'RunCampaign?' + params.toString(), { method: 'GET' }, 30000);
+  const raw = await r.text();
+  let j = {}; try { j = JSON.parse(raw); } catch {}
+  if (!r.ok || (j.responseStatus && j.responseStatus !== 'OK')) {
+    throw new Error('Yemot RunCampaign failed: ' + (j.message || j.responseMessage || raw).slice(0, 220));
+  }
+  if (!j.campaignId) throw new Error('Yemot did not return campaignId');
+  return { campaignId: j.campaignId, templateId: j.templateId || null, pending: j.pending ?? null, phone: normalized };
+}
+async function getAgentCampaignStatus(campaignId) {
+  const params = new URLSearchParams({ token: String(TOKEN), campaignId, entries: 'all' });
+  const r = await http(YM + 'GetCampaignStatus?' + params.toString(), { method: 'GET' }, 20000);
+  const raw = await r.text();
+  let j = {}; try { j = JSON.parse(raw); } catch {}
+  if (!r.ok || (j.responseStatus && j.responseStatus !== 'OK')) {
+    throw new Error('Yemot GetCampaignStatus failed: ' + (j.message || j.responseMessage || raw).slice(0, 220));
+  }
+  return j;
+}
+
+const agentTasks = require('./agent-tasks.js')({
+  getToken: driveToken,
+  getScopes: () => G_SCOPES || [],
+  getEmail: () => process.env.AGENT_EMAIL || '',
+  newsRss: process.env.AGENT_NEWS_RSS,
+  pollMs: process.env.AGENT_TASK_POLL_MS,
+  sendPhoneCall: sendAgentPhoneCall,
+  getCampaignStatus: getAgentCampaignStatus
+});
+const AGENT_TASK_DECLS = [
+  { name: 'agent_task_create', description: 'Create a durable background task that continues after the phone call ends. For reminder_email or daily_news_email provide email and due_at. For phone_call provide phone, message and due_at, and set confirmed_by_user=true only after the user explicitly approves this exact call; the message is read aloud by Yemot TTS using the account default campaign template.', parameters: OBJ({ kind: STR('reminder_email, daily_news_email or phone_call'), title: STR('Task title or short description'), due_at: STR('ISO 8601 date/time including timezone offset'), email: STR('Destination email for email tasks'), query: STR('Optional topic/filter for daily news'), phone: STR('Israeli local-format recipient phone number for phone_call'), message: STR('Exact message to be read aloud to the recipient'), confirmed_by_user: { type: 'BOOLEAN', description: 'True only after the user explicitly approved this exact outbound call' } }, ['kind','due_at']) },
+  { name: 'agent_task_list', description: 'List the user\'s pending and completed durable background tasks.', parameters: OBJ({}) },
+  { name: 'agent_task_cancel', description: 'Cancel a durable background task by its ID from agent_task_list.', parameters: OBJ({ id: STR('Task ID') }, ['id']) }
+];
+PERSONAL_DECLS.push(...AGENT_TASK_DECLS);
+AGENT_TASK_DECLS.forEach(d => PERSONAL_NAMES.add(d.name));
+Object.assign(PERSONAL_STATUS, { agent_task_create: 'שומר משימה להמשך', agent_task_list: 'בודק משימות שמורות', agent_task_cancel: 'מבטל משימה' });
+
 PERSONAL_DECLS.push(...GC.decls);
 GC.names.forEach(n => PERSONAL_NAMES.add(n));
 Object.assign(PERSONAL_STATUS, GC.status);
@@ -2353,6 +2403,9 @@ async function personalCall(name, args, s, deadline) {
   console.log('[personal]', name, name === 'mail_draft' || name === 'mail_send' ? '' : String(args.query || args.number || '').slice(0, 60));
   try {
     switch (name) {
+      case 'agent_task_create': return await agentTasks.create({ kind: args.kind, title: args.title, dueAt: args.due_at, email: args.email, query: args.query, phone: args.phone, message: args.message, confirmedByUser: args.confirmed_by_user });
+      case 'agent_task_list': return await agentTasks.list();
+      case 'agent_task_cancel': return await agentTasks.cancel(args.id);
       case 'drive_search': return await driveSearchTool(s, args, deadline);
       case 'drive_read': return await driveReadTool(s, args, deadline);
       case 'drive_play': return drivePlayTool(s, args);
@@ -4343,6 +4396,7 @@ app.listen(process.env.PORT || 3000, () => {
   setTimeout(async () => {
     try { await driveStartupCheck(); } catch (e) { console.error('[diag] drive check crashed:', e && e.message); }
     await personalStartupCheck().catch(e => console.error('[diag] personal check crashed:', e && e.message));
+    agentTasks.start();
     await googleHealthWatch(true).catch(e => console.error('[diag] google check crashed:', e && e.message));
     const gmin = process.env.GOOGLE_CHECK_MIN === undefined ? 60 : parseInt(process.env.GOOGLE_CHECK_MIN, 10);
     if (gmin > 0) setInterval(() => googleHealthWatch(false).catch(() => {}), gmin * 60000).unref();

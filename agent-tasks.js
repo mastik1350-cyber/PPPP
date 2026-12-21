@@ -1,0 +1,212 @@
+'use strict';
+
+// Durable background tasks for the legacy Render service.
+// Tasks live in Google Tasks so they survive process restarts and call disconnects.
+const PREFIX = 'KAV_AGENT_TASK_V1:';
+const TASKS = 'https://tasks.googleapis.com/tasks/v1';
+const GMAIL = 'https://gmail.googleapis.com/gmail/v1';
+
+function b64url(s) { return Buffer.from(s).toString('base64url'); }
+function parseTask(t) {
+  const d = String(t.notes || '');
+  const i = d.indexOf(PREFIX);
+  if (i < 0) return null;
+  try { return JSON.parse(d.slice(i + PREFIX.length)); } catch { return null; }
+}
+function clean(t) {
+  const x = parseTask(t);
+  if (!x) return null;
+  return { id: t.id, title: t.title, kind: x.kind, dueAt: x.dueAt, status: x.status, email: x.email || '', phone: x.phone || '', campaignId: x.campaignId || '', lastError: x.lastError || '', delivery: x.delivery || null, finishedAt: x.finishedAt || '' };
+}
+module.exports = function createAgentTasks({ getToken, getScopes, getEmail, newsRss, pollMs, sendPhoneCall, getCampaignStatus }) {
+  let timer = null, busy = false, started = false;
+  async function request(path, options={}) {
+    const token = await getToken();
+    const r = await fetch(TASKS + path, { ...options, headers: { Authorization: 'Bearer ' + token, ...(options.headers || {}) }, signal: AbortSignal.timeout(20000) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error('Google Tasks API ' + r.status + ': ' + JSON.stringify(j).slice(0,250));
+    return j;
+  }
+  async function listRaw() {
+    const all = []; let pageToken = '';
+    for (let page = 0; page < 5; page++) {
+      const q = new URLSearchParams({ showCompleted: 'true', maxResults: '100' });
+      if (pageToken) q.set('pageToken', pageToken);
+      const j = await request('/users/@me/lists/@default/tasks?' + q.toString());
+      all.push(...(j.items || []));
+      pageToken = j.nextPageToken || '';
+      if (!pageToken) break;
+    }
+    return all;
+  }
+  async function save(t, meta) {
+    const notes = PREFIX + JSON.stringify(meta);
+    return request('/users/@me/lists/@default/tasks/' + encodeURIComponent(t.id), {
+      method: 'PATCH', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ notes })
+    });
+  }
+  async function sendMail(to, subject, body) {
+    const token = await getToken();
+    const from = getEmail();
+    if (!to) to = from;
+    if (!to) throw new Error('No destination email is available');
+    to = String(to).trim();
+    if (/[\\r\\n]/.test(to) || !/^[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+$/.test(to)) throw new Error('A valid destination email address is required');
+    const raw = [
+      'To: ' + to,
+      'Subject: =?UTF-8?B?' + Buffer.from(subject).toString('base64') + '?=',
+      'MIME-Version: 1.0',
+      'Content-Type: text/plain; charset=UTF-8',
+      'Content-Transfer-Encoding: base64',
+      '',
+      Buffer.from(body).toString('base64')
+    ].join('\r\n');
+    const r = await fetch(GMAIL + '/users/me/messages/send', { method:'POST', headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'}, body:JSON.stringify({raw:b64url(raw)}), signal:AbortSignal.timeout(20000) });
+    const j = await r.json().catch(()=>({}));
+    if (!r.ok) throw new Error('Gmail send API ' + r.status + ': ' + JSON.stringify(j).slice(0,250));
+    return j;
+  }
+  async function create({kind, title, dueAt, email, query, phone, message, confirmedByUser}) {
+    if (!['reminder_email','daily_news_email','phone_call'].includes(kind)) throw new Error('Unsupported task type');
+    const scopes = getScopes() || [];
+    const root = 'https://www.googleapis.com/auth/';
+    if (!scopes.includes(root+'tasks')) throw new Error('Google Tasks permission is required');
+    if (kind !== 'phone_call' && !scopes.includes(root+'gmail.send') && !scopes.includes('https://mail.google.com/')) throw new Error('Gmail send permission is required for email tasks');
+    if (kind === 'phone_call' && typeof sendPhoneCall !== 'function') throw new Error('Yemot outbound calling is not configured');
+    const when = new Date(dueAt);
+    if (!Number.isFinite(when.getTime())) throw new Error('Invalid due date');
+    phone = String(phone || '').replace(/[\s()-]/g,'');
+    message = String(message || '').replace(/\s+/g,' ').trim().slice(0,1200);
+    if (kind === 'phone_call' && (!/^0[2-9]\d{7,8}$/.test(phone) || !message)) throw new Error('phone_call requires an Israeli local-format phone number and message');
+    if (kind === 'phone_call' && confirmedByUser !== true) throw new Error('Explicit user confirmation is required before scheduling an outbound call');
+    const meta = {v:1,kind,dueAt:when.toISOString(),email:email||'',query:query||'',phone,message,status:'pending',createdAt:new Date().toISOString(),attempts:0};
+    const token = await getToken();
+    const r = await fetch(TASKS + '/users/@me/lists/@default/tasks', {method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({title:String(title|| (kind==='daily_news_email'?'עדכון חדשות יומי':'תזכורת')).slice(0,150),notes:PREFIX+JSON.stringify(meta),due:when.toISOString() }),signal:AbortSignal.timeout(20000)});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error('Google Tasks create '+r.status+': '+JSON.stringify(j).slice(0,250));
+    return clean(j);
+  }
+  async function list() { return (await listRaw()).map(clean).filter(Boolean); }
+  async function cancel(id) {
+    const taskId = String(id || '').trim();
+    if (!taskId) throw new Error('Task ID is required');
+    const owned = (await listRaw()).find(t => t.id === taskId && parseTask(t));
+    if (!owned) throw new Error('Managed task not found');
+    const token=await getToken();
+    const r=await fetch(TASKS+'/users/@me/lists/@default/tasks/'+encodeURIComponent(taskId),{method:'DELETE',headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(15000)});
+    if(!r.ok && r.status!==204) throw new Error('Google Tasks delete '+r.status);
+    return {ok:true};
+  }
+  async function fetchNews(query) {
+    const url = newsRss || 'https://news.google.com/rss?hl=he&gl=IL&ceid=IL:he';
+    const r=await fetch(url,{signal:AbortSignal.timeout(20000)});
+    if(!r.ok) throw new Error('News feed HTTP '+r.status);
+    const xml=await r.text();
+    const items=[...xml.matchAll(/<item>[\s\S]*?<title>([\s\S]*?)<\/title>[\s\S]*?<link>([\s\S]*?)<\/link>[\s\S]*?<\/item>/gi)].slice(0,12);
+    const decode=s=>String(s||'').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&apos;/g,"'");
+    const parsed = items.map(m => ({ title: decode(m[1]), link: decode(m[2]) }));
+    const terms = String(query || '').toLocaleLowerCase('he').split(/\\s+/).filter(Boolean);
+    const filtered = terms.length ? parsed.filter(item => terms.every(term => item.title.toLocaleLowerCase('he').includes(term))) : parsed;
+    return filtered.map((m,i)=>(i+1)+'. '+m.title+'\\n'+m.link).join('\\n\\n') || (terms.length ? 'לא נמצאו כותרות התואמות לנושא שביקשת.' : 'לא נמצאו כותרות בעדכון.');
+  }
+  async function tick() {
+    if(busy) return; busy=true;
+    try {
+      const now=Date.now(), tasks=await listRaw();
+      for(const task of tasks) {
+        const m=parseTask(task);
+        if(!m || !['pending','running','submitting','submitted'].includes(m.status)) continue;
+        if (m.status === 'submitting') {
+          if (m.startedAt && now-Date.parse(m.startedAt) >= 5*60*1000) {
+            m.status = 'needs_review';
+            m.lastError = 'The service restarted during call submission; check Yemot before retrying to avoid a duplicate call.';
+            await save(task,m);
+          }
+          continue;
+        }
+        if (m.status === 'submitted') {
+          if (!m.campaignId || typeof getCampaignStatus !== 'function') {
+            m.status = 'needs_review';
+            m.lastError = 'Campaign accepted but status tracking is unavailable';
+            await save(task,m);
+            continue;
+          }
+          try {
+            const status = await getCampaignStatus(m.campaignId);
+            const c = status.campaign || status;
+            const pending = Number(c.pendingEntries || 0) + Number(c.activeEntries || 0) + Number(c.bridgedEntries || 0);
+            const failed = Number(c.failedEntries || 0);
+            const done = Number(c.doneEntries || 0);
+            if (pending > 0 || String(c.campaignStatus || '').toUpperCase() === 'RUNNING') {
+              m.lastCheckedAt = new Date().toISOString();
+            } else if (failed > 0 && done === 0) {
+              m.status = 'failed';
+              m.lastError = 'Yemot reports failed recipients: ' + failed;
+              m.finishedAt = new Date().toISOString();
+            } else {
+              m.status = 'completed';
+              m.finishedAt = new Date().toISOString();
+              m.delivery = { done, failed };
+            }
+            await save(task,m);
+          } catch(e) {
+            m.lastError = String(e.message || e).slice(0,240);
+            m.lastCheckedAt = new Date().toISOString();
+            await save(task,m).catch(()=>{});
+          }
+          continue;
+        }
+        if (new Date(m.dueAt).getTime()>now) continue;
+        if(m.status==='running' && m.startedAt && now-Date.parse(m.startedAt)<5*60*1000) continue;
+        m.status = m.kind === 'phone_call' ? 'submitting' : 'running';
+        m.startedAt=new Date().toISOString(); m.attempts=(m.attempts||0)+1;
+        await save(task,m);
+        try {
+          if (m.kind === 'phone_call') {
+            if (typeof sendPhoneCall !== 'function') throw new Error('Phone calling is not configured');
+            // A call submission is never blindly retried: a network timeout may occur after Yemot accepted it.
+            // Store "submitted" as soon as an unambiguous campaign ID is returned, then poll status separately.
+            const result = await sendPhoneCall(m.phone, m.message);
+            if (!result || !result.campaignId) {
+              m.status = 'needs_review';
+              m.lastError = 'Yemot response did not include a campaign ID; automatic retry was suppressed to avoid duplicate calls';
+            } else {
+              m.campaignId = result.campaignId;
+              m.status = 'submitted';
+              m.submittedAt = new Date().toISOString();
+            }
+          } else {
+            const body=m.kind==='daily_news_email' ? await fetchNews(m.query) : ('תזכורת שביקשת: '+task.title);
+            await sendMail(m.email, m.kind==='daily_news_email'?'עדכון חדשות יומי':'תזכורת', body);
+            if(m.kind==='daily_news_email') { m.status='pending'; m.dueAt=new Date(now+86400000).toISOString(); m.attempts=0; m.startedAt=''; }
+            else { m.status='completed'; m.finishedAt=new Date().toISOString(); }
+          }
+          await save(task,m);
+        } catch(e) {
+          m.lastError = String(e.message || e).slice(0,240);
+          if (m.kind === 'phone_call') {
+            m.status = 'needs_review';
+            m.startedAt = '';
+          } else {
+            m.status=m.attempts>=3?'failed':'pending';
+            m.startedAt='';
+            m.dueAt=new Date(now+5*60*1000).toISOString();
+          }
+          await save(task,m).catch(()=>{});
+          console.error('[agent-tasks] task failed:',e.message);
+        }
+      }
+    } catch(e) { console.error('[agent-tasks] poll failed:',e.message); }
+    finally { busy=false; }
+  }
+  function start() {
+    if(started) return;
+    const scopes=getScopes(), root='https://www.googleapis.com/auth/';
+    if(!scopes.includes(root+'tasks')) {
+      console.log('[agent-tasks] disabled: requires Google Tasks scope'); return;
+    }
+    started=true; timer=setInterval(tick,Math.max(15000,Number(pollMs)||30000)); timer.unref?.(); tick();
+    console.log('[agent-tasks] scheduler started');
+  }
+  return {create,list,cancel,start};
+};
