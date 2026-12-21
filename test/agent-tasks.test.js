@@ -40,7 +40,7 @@ test('background tasks are stored remotely, listed and cancelled', async () => {
 });
 
 test('task validation rejects invalid kinds and past dates', async () => {
-  assert.equal((await tasks.createTask({ kind: 'unknown', title: 'x', run_at: new Date(Date.now() + 60000).toISOString() }, core)).error, 'kind must be reminder or daily_news');
+  assert.equal((await tasks.createTask({ kind: 'unknown', title: 'x', run_at: new Date(Date.now() + 60000).toISOString() }, core)).error, 'kind must be reminder, daily_news or phone_call');
   assert.equal((await tasks.createTask({ kind: 'reminder', title: 'x', run_at: 'yesterday' }, core)).error, 'run_at must be a future date/time (ISO 8601)');
 });
 
