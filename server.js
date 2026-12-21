@@ -2075,15 +2075,36 @@ function playChatFile(s, f) {
 }
 const GC = require('./google-chat.js')({ gJson, gJsonReq, gBuffer, askConfirm, needScope, ftype, driveApi: DRIVE_API, playFile: playChatFile, announce });
 
+
+async function sendAgentPhoneCall(phone, message) {
+  const normalized = String(phone || '').replace(/[\\s()-]/g, '');
+  if (!/^\\+?\\d{9,15}$/.test(normalized)) throw new Error('Invalid phone number');
+  const text = String(message || '').replace(/\\s+/g, ' ').trim().slice(0, 1200);
+  if (!text) throw new Error('Phone call message is empty');
+  if (!RAW_TOKEN) throw new Error('Yemot credentials are not configured');
+  const params = new URLSearchParams();
+  params.set('token', String(TOKEN));
+  params.set('ttsMode', '1');
+  params.set('phones', JSON.stringify({ [normalized]: text }));
+  const r = await http(YM + 'RunCampaign?' + params.toString(), { method: 'GET' }, 30000);
+  const raw = await r.text();
+  let j = {}; try { j = JSON.parse(raw); } catch {}
+  if (!r.ok || (j.responseStatus && j.responseStatus !== 'OK')) {
+    throw new Error('Yemot RunCampaign failed: ' + (j.message || j.responseMessage || raw).slice(0, 220));
+  }
+  return { campaignId: j.campaignId || '', templateId: j.templateId || null, pending: j.pending ?? null, phone: normalized };
+}
+
 const agentTasks = require('./agent-tasks.js')({
   getToken: driveToken,
   getScopes: () => G_SCOPES || [],
   getEmail: () => process.env.AGENT_EMAIL || '',
   newsRss: process.env.AGENT_NEWS_RSS,
-  pollMs: process.env.AGENT_TASK_POLL_MS
+  pollMs: process.env.AGENT_TASK_POLL_MS,
+  sendPhoneCall: sendAgentPhoneCall
 });
 const AGENT_TASK_DECLS = [
-  { name: 'agent_task_create', description: 'Create a durable background reminder or daily Hebrew news email. It continues after the phone call ends. Requires a destination email and an ISO date/time with timezone. Supported kinds: reminder_email, daily_news_email.', parameters: OBJ({ kind: STR('reminder_email or daily_news_email'), title: STR('Reminder title or short task description'), due_at: STR('ISO 8601 date/time including timezone offset'), email: STR('Destination email address'), query: STR('Optional topic/filter for daily news') }, ['kind','due_at','email']) },
+  { name: 'agent_task_create', description: 'Create a durable background task that continues after the phone call ends. For reminder_email or daily_news_email provide email and due_at. For phone_call provide phone, message and due_at; the message is read aloud by Yemot TTS using the account default campaign template.', parameters: OBJ({ kind: STR('reminder_email, daily_news_email or phone_call'), title: STR('Task title or short description'), due_at: STR('ISO 8601 date/time including timezone offset'), email: STR('Destination email for email tasks'), query: STR('Optional topic/filter for daily news'), phone: STR('Recipient phone number for phone_call'), message: STR('Exact message to be read aloud to the recipient') }, ['kind','due_at']) },
   { name: 'agent_task_list', description: 'List the user\'s pending and completed durable background tasks.', parameters: OBJ({}) },
   { name: 'agent_task_cancel', description: 'Cancel a durable background task by its ID from agent_task_list.', parameters: OBJ({ id: STR('Task ID') }, ['id']) }
 ];
@@ -2370,7 +2391,7 @@ async function personalCall(name, args, s, deadline) {
   console.log('[personal]', name, name === 'mail_draft' || name === 'mail_send' ? '' : String(args.query || args.number || '').slice(0, 60));
   try {
     switch (name) {
-      case 'agent_task_create': return await agentTasks.create({ kind: args.kind, title: args.title, dueAt: args.due_at, email: args.email, query: args.query });
+      case 'agent_task_create': return await agentTasks.create({ kind: args.kind, title: args.title, dueAt: args.due_at, email: args.email, query: args.query, phone: args.phone, message: args.message });
       case 'agent_task_list': return await agentTasks.list();
       case 'agent_task_cancel': return await agentTasks.cancel(args.id);
       case 'drive_search': return await driveSearchTool(s, args, deadline);
