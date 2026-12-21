@@ -73,9 +73,9 @@ function topProcessMemory(limit = 8) {
 function stopFallbackXvfb() {
   const stopped = [];
   try {
-    for (const pid of fs.readdirSync('/proc').filter(x => /^\\d+$/.test(x))) {
+    for (const pid of fs.readdirSync('/proc').filter(x => /^\d+$/.test(x))) {
       try {
-        const argv = fs.readFileSync('/proc/' + pid + '/cmdline', 'utf8').split('\\0');
+        const argv = fs.readFileSync('/proc/' + pid + '/cmdline', 'utf8').split('\0');
         if (path.basename(argv[0] || '') === 'Xvfb' && argv[1] === ':99') {
           process.kill(Number(pid), 'SIGTERM');
           stopped.push(Number(pid));
