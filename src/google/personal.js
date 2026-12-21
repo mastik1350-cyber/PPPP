@@ -306,9 +306,22 @@ const PERSONAL_DECLS_2 = [
 PERSONAL_DECLS.push(...PERSONAL_DECLS_2);
 PERSONAL_DECLS_2.forEach(d => PERSONAL_NAMES.add(d.name));
 const AGENT_TASK_DECLS = [
-  { name: 'agent_task_create', description: 'Schedule a durable background task that runs after the phone call ends. Use kind reminder for a one-time email reminder, or daily_news for a recurring daily Hebrew news digest email. run_at must be a future ISO-8601 date/time including timezone offset. Ask for missing time or email only when needed. Do not claim an outbound phone call is scheduled.', parameters: OBJ({ kind: STR('reminder or daily_news'), title: STR('Reminder title or daily news digest title'), run_at: STR('Future ISO-8601 date/time with timezone offset'), notes: STR('Optional reminder details'), email: STR('Optional destination email; defaults to the signed-in Gmail address') }, ['kind','run_at']) },
-  { name: 'agent_task_list', description: 'List the user’s scheduled and recent background agent tasks.', parameters: OBJ({}) },
-  { name: 'agent_task_cancel', description: 'Cancel a scheduled background task by its exact id from agent_task_list.', parameters: OBJ({ id: STR('Exact task id') }, ['id']) }
+  {
+    name: 'agent_task_create',
+    description: 'Schedule a durable background task that runs after the phone call ends. Use kind reminder for a one-time reminder email, daily_news for a recurring daily Hebrew news digest email, or phone_call for a scheduled outbound call through Yemot. run_at must be a future ISO-8601 date/time including timezone offset. For phone_call, collect the exact Israeli recipient phone number and exact message, read both back to the caller, ask for explicit confirmation, and create the task only in a later turn after the caller clearly says yes. Never set confirmed_by_user=true before that explicit confirmation.',
+    parameters: OBJ({
+      kind: STR('reminder, daily_news or phone_call'),
+      title: STR('Short task title'),
+      run_at: STR('Future ISO-8601 date/time with timezone offset'),
+      notes: STR('Optional reminder details'),
+      email: STR('Optional destination email; defaults to the signed-in Gmail address for email tasks'),
+      phone: STR('Israeli local-format recipient number for phone_call, for example 0501234567'),
+      message: STR('Exact text to be read aloud during the outbound phone call'),
+      confirmed_by_user: { type: 'BOOLEAN', description: 'True only in a later turn after the user explicitly confirmed the exact phone number and exact message' }
+    }, ['kind','run_at'])
+  },
+  { name: 'agent_task_list', description: 'List the user’s scheduled, running, completed and review-needed background agent tasks.', parameters: OBJ({}) },
+  { name: 'agent_task_cancel', description: 'Cancel a scheduled background task by its exact id from agent_task_list. A phone call already submitted to Yemot cannot be reliably recalled here; check its campaign status first.', parameters: OBJ({ id: STR('Exact task id') }, ['id']) }
 ];
 PERSONAL_DECLS.push(...AGENT_TASK_DECLS);
 AGENT_TASK_DECLS.forEach(d => PERSONAL_NAMES.add(d.name));
@@ -328,7 +341,7 @@ Object.assign(PERSONAL_STATUS, {
   confirm_action: 'מבצע'
 });
 const PERSONAL_HINT2 =
-  ' כלים נוספים: gmail_modify לשינוי מייל מהרשימה (סימון כנקרא או כלא נקרא, ארכיון, כוכב, ספאם, תוויות, ובשדה thread=true לכל השרשור), gmail_labels להצגת התוויות, gmail_summarize לסיכום מייל, שרשור או המיילים האחרונים ברשימה, gmail_delete להעברת מייל לפח, mail_forward להעברת מייל לנמען (מכין טיוטה כמו mail_draft ונשלח רק באמצעות mail_send אחרי אישור), mail_save_draft לשמירת הטיוטה האחרונה בטיוטות של ג׳ימייל בלי לשלוח, gmail_attachment_play להשמעת קובץ שמע או וידאו שמצורף למייל, drive_create ליצירת תיקייה, מסמך, גיליון או קובץ טקסט, drive_rename לשינוי שם, drive_move להעברה לתיקייה, drive_delete להעברה לפח, drive_share לשיתוף עם כתובת מייל או איש קשר, drive_save_attachment לשמירת קובץ מצורף בדרייב. לחיפוש תיקיות הפעל drive_search עם kind=folder, ולחיפוש בתוך תיקייה העבר את מספרה בשדה parent. מחיקה ושיתוף הם פעולות רגישות: הכלי מחזיר confirmation_required. אמור למשתמש במשפט אחד מה יבוצע ושאל אם לאשר, והפעל את confirm_action רק בתשובה הבאה של המשתמש ורק אחרי שאמר במפורש כן או אישר. אם כלי מחזיר tell_user, אמור זאת למשתמש בקצרה. בנוסף, יש כלי משימות רקע: agent_task_create לשמירת תזכורת חד-פעמית שתישלח במייל במועד שנקבע, או סיכום חדשות יומי חוזר במייל (kind=daily_news); agent_task_list להצגת משימות; agent_task_cancel לביטול לפי מזהה. משימות נשמרות גם אחרי ניתוק השיחה והפעלה מחדש. run_at חייב להיות תאריך ושעה עתידיים בפורמט ISO-8601 עם אזור זמן. אל תבטיח שיחת טלפון יוצאת — בשלב זה ההתראה היא במייל.';
+  ' כלים נוספים: gmail_modify לשינוי מייל מהרשימה (סימון כנקרא או כלא נקרא, ארכיון, כוכב, ספאם, תוויות, ובשדה thread=true לכל השרשור), gmail_labels להצגת התוויות, gmail_summarize לסיכום מייל, שרשור או המיילים האחרונים ברשימה, gmail_delete להעברת מייל לפח, mail_forward להעברת מייל לנמען (מכין טיוטה כמו mail_draft ונשלח רק באמצעות mail_send אחרי אישור), mail_save_draft לשמירת הטיוטה האחרונה בטיוטות של ג׳ימייל בלי לשלוח, gmail_attachment_play להשמעת קובץ שמע או וידאו שמצורף למייל, drive_create ליצירת תיקייה, מסמך, גיליון או קובץ טקסט, drive_rename לשינוי שם, drive_move להעברה לתיקייה, drive_delete להעברה לפח, drive_share לשיתוף עם כתובת מייל או איש קשר, drive_save_attachment לשמירת קובץ מצורף בדרייב. לחיפוש תיקיות הפעל drive_search עם kind=folder, ולחיפוש בתוך תיקייה העבר את מספרה בשדה parent. מחיקה ושיתוף הם פעולות רגישות: הכלי מחזיר confirmation_required. אמור למשתמש במשפט אחד מה יבוצע ושאל אם לאשר, והפעל את confirm_action רק בתשובה הבאה של המשתמש ורק אחרי שאמר במפורש כן או אישר. אם כלי מחזיר tell_user, אמור זאת למשתמש בקצרה. בנוסף, יש כלי משימות רקע: agent_task_create לשמירת תזכורת חד-פעמית במייל (kind=reminder), סיכום חדשות יומי חוזר במייל (kind=daily_news), או שיחת טלפון מתוזמנת דרך ימות המשיח (kind=phone_call); agent_task_list להצגת המשימות והמצב שלהן; agent_task_cancel לביטול משימה שעדיין לא נשלחה. כל המשימות נשמרות ב-Google Tasks ולכן נשארות גם אחרי ניתוק השיחה והפעלה מחדש. run_at חייב להיות תאריך ושעה עתידיים בפורמט ISO-8601 עם אזור זמן. לשיחת טלפון חובה לאסוף את המספר המדויק ואת נוסח ההודעה המדויק, להקריא אותם למתקשר ולקבל אישור מפורש; צור את המשימה רק בתור הבא לאחר שהמשתמש אמר כן. אין לנסות לשלוח שוב שיחה כשהתוצאה אינה ברורה, כדי למנוע שיחות כפולות. שיחה מתוזמנת משתמשת בתבנית ברירת המחדל של קמפיין ימות, וההודעה האישית מוקראת אחרי ההודעה הכללית של התבנית.';
 PERSONAL_DECLS.push(...GX.decls);
 GX.names.forEach(n => PERSONAL_NAMES.add(n));
 Object.assign(PERSONAL_STATUS, GX.status);
