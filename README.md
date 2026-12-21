@@ -6,7 +6,7 @@
 
 **יכולות עיקריות:** שיחה קולית, Gemini, חיפוש באינטרנט לפי בקשה, היסטוריית שיחות, שירותי Google, מדיה ודפדפן Chrome מרוחק.
 
-[מדריך התקנה למתחילים](docs/בונים-טלפון-חכם.html) · [מדריך הדפדפן](docs/browser.md) · [הגדרות הסביבה](docs/environment.md)
+[מדריך התקנה למתחילים](https://github.com/mastik1350-cyber/PPPP/blob/main/docs/%E2%95%AB%D7%A1%E2%95%AB%D7%A5%E2%95%AB%C3%A1%E2%95%AB%D7%A9%E2%95%AB%C2%A5-%E2%95%AB%D7%A8%E2%95%AB%C2%A3%E2%95%AB%C3%B1%E2%95%AB%D7%A5%E2%95%AB%C6%92-%E2%95%AB%D7%A7%E2%95%AB%C2%A2%E2%95%AB%C2%A5.html) · [מדריך הדפדפן](docs/browser.md) · [הגדרות הסביבה](docs/environment.md)
 
 ## התקנה מהירה
 
@@ -58,7 +58,7 @@ api_link=https://<כתובת-השרת>.onrender.com/yemot
 
 | נושא | מדריך |
 |---|---|
-| התקנה והפעלה | [המדריך למתחילים](docs/בונים-טלפון-חכם.html) |
+| התקנה והפעלה | [המדריך למתחילים](https://github.com/mastik1350-cyber/PPPP/blob/main/docs/%E2%95%AB%D7%A1%E2%95%AB%D7%A5%E2%95%AB%C3%A1%E2%95%AB%D7%A9%E2%95%AB%C2%A5-%E2%95%AB%D7%A8%E2%95%AB%C2%A3%E2%95%AB%C3%B1%E2%95%AB%D7%A5%E2%95%AB%C6%92-%E2%95%AB%D7%A7%E2%95%AB%C2%A2%E2%95%AB%C2%A5.html) |
 | Chrome, חיבור מרחוק ועוגיות | [מדריך הדפדפן](docs/browser.md) |
 | משתני סביבה | [environment.md](docs/environment.md) |
 | מבנה הקוד | [architecture.md](docs/architecture.md) |
