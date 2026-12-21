@@ -173,7 +173,7 @@ function startCrdHost(configPath) {
   const child = spawn('/usr/bin/sudo',
     ['-u', CRD_USER, '-H', 'env', 'HOME=' + CRD_HOME, 'DISPLAY=',
       'XDG_SESSION_CLASS=user', 'XDG_SESSION_TYPE=x11',
-      'CHROME_REMOTE_DESKTOP_DEFAULT_DESKTOP_SIZES=800x500',
+      'CHROME_REMOTE_DESKTOP_DEFAULT_DESKTOP_SIZES=1024x600',
       CRD_SESSION_BIN, '--start', '--child-process', '--new-session', '--foreground',
       '--config=' + configPath],
     { detached: true, stdio: ['ignore', fd, fd], env: { ...process.env, DISPLAY: '' } });
