@@ -63,3 +63,28 @@ test('creates and submits a confirmed outbound call as a durable task', async ()
     global.fetch = originalFetch;
   }
 });
+
+
+test('refuses to delete a Google Task that is not owned by this agent', async () => {
+  const originalFetch = global.fetch;
+  let deleteCalled = false;
+  global.fetch = async (url, options = {}) => {
+    const u = String(url), method = options.method || 'GET';
+    if (method === 'GET' && u.includes('/users/@me/lists/@default/tasks?')) {
+      return new Response(JSON.stringify({ items: [{ id: 'unrelated-task', title: 'User task', notes: 'ordinary notes' }] }), { status: 200 });
+    }
+    if (method === 'DELETE') deleteCalled = true;
+    throw new Error('Unexpected mocked fetch: ' + method + ' ' + u);
+  };
+  try {
+    const tasks = createAgentTasks({
+      getToken: async () => 'test-token',
+      getScopes: () => ['https://www.googleapis.com/auth/tasks'],
+      getEmail: () => ''
+    });
+    await assert.rejects(tasks.cancel('unrelated-task'), /Managed task not found/);
+    assert.equal(deleteCalled, false);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
