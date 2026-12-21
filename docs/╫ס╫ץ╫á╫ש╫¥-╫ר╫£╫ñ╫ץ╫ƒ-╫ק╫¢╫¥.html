@@ -102,10 +102,10 @@ a{color:var(--primary)}
 </div>
 <script>
 var S={i:0,done:{},svc:'',repoUrl:'',hx:'9',sys:'',pw:'',k1:'',k2:'',gq:'',gid:'',gsec:'',grt:'',pin:'',ph:'',backupKey:'',sheetLink:''};
-var TOTAL=12;
+var TOTAL=14;
 try{var sv=JSON.parse(localStorage.getItem('kavwiz4')||'{}');if(sv.i>=0){S.i=sv.i;S.done=sv.done||{};S.svc=sv.svc||'';S.repoUrl=sv.repoUrl||'';S.sheetLink=sv.sheetLink||''}}catch(e){}
 function save(){try{localStorage.setItem('kavwiz4',JSON.stringify({i:S.i,done:S.done,svc:S.svc,repoUrl:S.repoUrl,sheetLink:S.sheetLink}))}catch(e){}}
-var ICON=['🏠','🔑','🐙','☁️','📝','🔌','☎️','🧰','🎫','🔐','🗂️','🖥️','🎉'];
+var ICON=['🏠','🔑','🐙','☁️','📝','🔌','☎️','🧰','🎫','🔐','✨','🗂️','🖥️','🕒','🎉'];
 var $=function(i){return document.getElementById(i)};
 function url(p){return 'https://'+(S.svc||'your-service-name')+'.onrender.com'+p}
 function repoBase(){var u=String(S.repoUrl||'').trim().replace(/\.git$/,'').replace(/\/+$/,'');return /^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(u)?u:''}
@@ -154,11 +154,11 @@ function SHOT(k,t){return SHOTS([[k,t]])}
 function shot(b){var x=b.nextElementSibling,o=x.hidden;x.hidden=!o;b.textContent=o?'🙈 הסתר תמונה':'📷 איך זה נראה?'}
 function zoom(s){var d=document.createElement('div');d.className='lb';d.innerHTML='<button onclick="this.parentNode.remove()">✕ סגור</button><img src="'+s+'" alt="" onclick="this.parentNode.remove()">';document.body.appendChild(d)}
 function OK(t){return '<div class="okb">'+t+'</div>'}
-var SC1='https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/contacts.readonly https://www.googleapis.com/auth/tasks https://www.googleapis.com/auth/documents';
+var SC1='https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/contacts.readonly https://www.googleapis.com/auth/tasks https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/spreadsheets';
 var SC2='https://www.googleapis.com/auth/chat.spaces.readonly https://www.googleapis.com/auth/chat.messages https://www.googleapis.com/auth/chat.messages.reactions https://www.googleapis.com/auth/chat.memberships.readonly';
 function API(id,t){return L(GC+'apis/library/'+id+'.googleapis.com',t)}
 var P=[
-function(){return pg('📞🤖','בואו נבנה טלפון חכם!','6 שלבים קצרים לטלפון שמדבר, ובהמשך חיבורי Google, Chrome Desktop ושמירת הפרופיל. בכל שלב לוחצים “עשיתי!” ומקבלים כוכבים.','<p class="flow">📱 הטלפון ⬅ ימות ⬅ ☁️ Render ⬅ 🤖 Gemini ⬅ 🔊 תשובה בקול</p><details class="gl"><summary class="sm" style="cursor:pointer">מה זה כל הדברים האלה?</summary><div><b>Gemini</b> הוא המוח של גוגל.</div><div><b>GitHub</b> הוא ארון קבצים באינטרנט.</div><div><b>Render</b> הוא מחשב באינטרנט שמריץ את השרת כל היום.</div><div><b>שלוחה</b> היא תפריט בטלפון.</div><div><b>טוקן</b> הוא מפתח שאומר לקו: מותר להיכנס.</div></details><p style="text-align:center"><b>מה צריך? 4 חשבונות בחינם:</b></p>'+OL([L(YM,'ימות המשיח'),L(AIS,'Google AI Studio'),L('https://github.com/signup','GitHub'),L('https://dashboard.render.com/register','Render')])+'<p class="sm" style="text-align:center">ועוד הקובץ <b>קו-AI-קוד-מעודכן.zip</b>.</p>')},
+function(){return pg('📞🤖','בואו נבנה טלפון חכם!','מדריך שלב־אחר־שלב להקמת הקו, חיבור Google, עבודה עם הסוכן, Chrome Desktop ומשימות רקע. לא צריך לדעת לתכנת; מבצעים לפי הסדר.','<p class="flow">📱 הטלפון ⬅ ימות ⬅ ☁️ Render ⬅ 🤖 Gemini ⬅ 🔊 תשובה בקול</p><details class="gl"><summary class="sm" style="cursor:pointer">מה זה כל הדברים האלה?</summary><div><b>Gemini</b> הוא המוח של גוגל.</div><div><b>GitHub</b> הוא ארון קבצים באינטרנט.</div><div><b>Render</b> הוא מחשב באינטרנט שמריץ את השרת כל היום.</div><div><b>שלוחה</b> היא תפריט בטלפון.</div><div><b>טוקן</b> הוא מפתח שאומר לקו: מותר להיכנס.</div></details><p style="text-align:center"><b>מה צריך? 4 חשבונות בחינם:</b></p>'+OL([L(YM,'ימות המשיח'),L(AIS,'Google AI Studio'),L('https://github.com/signup','GitHub'),L('https://dashboard.render.com/register','Render')])+'<p class="sm" style="text-align:center">ועוד הקובץ <b>קו-AI-קוד-מעודכן.zip</b>.</p>')},
 
 function(){return pg('🔑','מפתחות וסיסמאות','מעתיקים ומדביקים. הכול נשאר רק בדף הזה.',
 '<p><b>מפתח ראשון של Gemini</b></p>'+OL(['לוחצים: '+L(AIS,'AI Studio')+' ומתחברים','לוחצים <b>Create API key</b>, מעתיקים ומדביקים:'])+field('k1','','AIza...')+
@@ -173,14 +173,21 @@ OL(['פותחים את <b>קו-AI-קוד-מעודכן.zip</b> ואז Extract All
 'לוחצים <b>uploading an existing file</b>'+SHOTS([['gh_empty','הקישור הכחול בתיבה.']]),
 'בוחרים <b>את כל הקבצים שבתוך התיקייה</b> (Ctrl+A) וגוררים. ואז <b>Commit changes</b>'+SHOTS([['gh_upload','גוררים לאזור הגדול ואז Commit changes.']]),
 'מעתיקים את כתובת המאגר שנוצר (מתחילה ב-https://github.com/) ומדביקים כאן: '+field('repoUrl','קישור למאגר GitHub האישי שלכם','https://github.com/your-name/my-kav-ai')+'<div class="warn" id="repoWarn" style="display:none">הכתובת אינה תקינה. העתיקו את כתובת המאגר המלאה משורת הכתובת בדפדפן.</div><div class="warn">לא לוחצים Fork ולא משתמשים במאגר של מי שסיפק לכם את הקבצים. כל אחד יוצר Repository חדש משלו ומעלה אליו את כל הקבצים שקיבל.</div><p class="sm">מכאן והלאה המדריך יקשר רק למאגר האישי שלכם, שאליו העליתם את הקבצים שקיבלתם.</p>'])+
-OK('רואים ברשימה את server.js ו-package.json.'))},
+OK('במאגר מופיעים Dockerfile, package.json, render.yaml, התיקייה src, תיקיית assets וקובצי docs. הקובץ שמפעיל את השרת נמצא ב-src/server.js.'))},
 
-function(){return pg('☁️','יוצרים שירות ב-Render','Render מריץ את השרת כל היום.',
-OL(['נכנסים '+L(RD,'Render')+' עם כפתור <b>GitHub</b>'+SHOTS([['rd_login','לוחצים GitHub.']]),
-'<b>New</b> ← <b>Web Service</b>, ובוחרים את my-kav-ai'+SHOTS([['rd_new','New ואז Web Service.'],['rd_repo','בוחרים את הארון שלכם.']]),
-'Name: <b>my-kav-ai</b>. Language: <b>Node</b>. אם מבקשים, מדביקים:'+code('npm install')+code('node server.js')+SHOTS([['rd_service_cfg','שם ו-Node.']]),
-'בקטע Compute משאירים <b>Free</b>'+SHOTS([['rd_plan','שורת Free.']])])+
-'<p class="sm">עוד לא לוחצים Deploy. קודם הפתקים, בשלב הבא.</p>')},
+function(){return pg('☁️','יוצרים את השרת ב-Render','במאגר הנוכחי השרת מופעל בתוך Docker. קובץ render.yaml מגדיר שירות Blueprint עם דיסק קבוע.',
+'<p class="flow">GitHub ← Render Blueprint ← Docker ← שירות קו AI</p>'+
+'<div class="warn"><b>חשוב לגבי התשלום:</b> בקובץ render.yaml של המאגר מוגדרת כרגע תוכנית <b>Starter</b> ודיסק קבוע בנפח 2GB. זו תוכנית בתשלום ולא Free. לפני אישור הפריסה, בודקים את המחיר שמוצג ב-Render.</div>'+
+OL([
+'נכנסים '+L(RD,'לוח Render')+' ומתחברים באמצעות חשבון GitHub שבו נמצא המאגר שלכם.',
+'לוחצים <b>New</b> ואז <b>Blueprint</b> (ולא Web Service רגיל).',
+'בוחרים את המאגר שלכם, שבו נמצאים render.yaml ו-Dockerfile, ולוחצים Connect. Render קורא את render.yaml ומציג את השירות ואת ההגדרות.',
+'בודקים את פרטי השירות: שם kav-ai, סביבת Docker, אזור Frankfurt, תוכנית Starter ודיסק קבוע 2GB. קוראים את המחיר לפני שממשיכים.',
+'אם בחרתם להפעיל לפי ההגדרה המלאה של המאגר ומחיר Starter מקובל עליכם, מאשרים Apply. ממתינים עד שהשירות מופיע כ-Live ומעתיקים את כתובת onrender.com.'
+])+
+'<details class="gl"><summary class="sm" style="cursor:pointer">רוצים לנסות לעבוד במסלול Free?</summary><div>אל תאשרו את Blueprint כפי שהוא, כי הוא מוגדר לתוכנית Starter ולדיסק קבוע. אפשר ליצור במקום זאת <b>New → Web Service</b>, לחבר את אותו מאגר, לבחור <b>Docker</b> ו-<b>Free</b>, ולא להוסיף Persistent Disk. זו אינה התצורה המלאה שמוגדרת ב-render.yaml.</div><div class="warn">ב-Free השירות עלול להירדם, אין דיסק קבוע, פרופיל Chrome מקומי עלול להימחק, והפעלת משימות רקע אינה מובטחת בדיוק בזמן. גם הפעלת Chrome Desktop עלולה להיות מוגבלת במשאבים. גיבוי Chrome ל-Google Drive עוזר, אך אינו מבטל את מגבלות השירות.</div></details>'+
+'<p class="sm">לא בוחרים שפת Node ולא מכניסים פקודות Build או Start. Dockerfile שבמאגר כבר מגדיר את אופן הבנייה וההפעלה.</p>')},
+
 
 function(){return pg('📝','פתקים והפעלה','כאן נותנים לשרת את המפתחות ומפעילים אותו.',
 OL(['גוללים ל-<b>Environment Variables</b> ולוחצים <b>Add from .env</b>','מדביקים את התיבה:'+code(envText(),'id="env"')+SHOTS([['rd_env','Add from .env ואז Deploy.']]),
@@ -199,7 +206,7 @@ function(){return pg('☎️','מתקשרים באמת!','שואלים שאלה 
 
 function(){return pg('🧰','גוגל, חלק 1: מזהה וסוד','בשלב הזה נותנים לקו רשות להיכנס למייל ולדרייב שלכם. זה בשני חלקים: בקונסולה מקבלים מזהה וסוד, ובמגרש המשחקים מקבלים טוקן.',
 '<p class="flow">🧰 קונסולה ⬅ מזהה + סוד<br>🎫 מגרש משחקים ⬅ טוקן</p>'+
-OL(['לוחצים, בוחרים פרויקט (או יוצרים חדש בשם <b>kav-ai</b>) ו-<b>Enable</b>:'+L(GC+'flows/enableapi?apiid=gmail.googleapis.com,drive.googleapis.com,calendar-json.googleapis.com,people.googleapis.com,tasks.googleapis.com,docs.googleapis.com','הפעלת כל השירותים'),
+OL(['לוחצים, בוחרים פרויקט (או יוצרים חדש בשם <b>kav-ai</b>) ו-<b>Enable</b>:'+L(GC+'flows/enableapi?apiid=gmail.googleapis.com,drive.googleapis.com,calendar-json.googleapis.com,people.googleapis.com,tasks.googleapis.com,docs.googleapis.com,sheets.googleapis.com','הפעלת כל השירותים'),
 'תפריט ☰ ← <b>ממשקי API ושירותים</b> (1) ← <b>מסך הסכמה של OAuth</b> (2). מילוי: שם kav-ai, סוג <b>External</b>, והמייל שלכם. אחר כך <b>Audience</b> ← <b>Publish app</b>'+SHOT('s_consent','1: ממשקי API ושירותים. 2: מסך הסכמה של OAuth.'),
 'תפריט ☰ ← <b>ממשקי API ושירותים</b> (1) ← <b>אישורים</b> (2) ← <b>Create credentials</b> ← <b>OAuth client ID</b> ← <b>Web application</b>. ב-Authorized redirect URIs לוחצים Add URI ומדביקים:'+code(OP)+'ואז <b>Create</b>'+SHOT('s_cred','1: ממשקי API ושירותים. 2: אישורים.'),
 'מעתיקים מהחלון שנפתח ומדביקים:'+field('gid','Client ID','xxxx.apps.googleusercontent.com')+'<div class="warn" id="gidwarn" style="display:none">אמור להיגמר ב-.apps.googleusercontent.com</div>'+field('gsec','Client secret','GOCSPX-...','password')])+SECRET)},
@@ -214,8 +221,17 @@ function(){return pg('🔐','מחברים לקו','קוד אישי כדי שרק
 OL(['בוחרים קוד אישי (4 ספרות או יותר) ואת הטלפון שממנו מתקשרים:'+field('pin','קוד אישי','1234')+field('ph','מספר הטלפון שלכם','0501234567'),
 'ב-Render: <b>Environment</b> ← <b>Add from .env</b>, מדביקים ו-<b>Save</b>. הקודמים נשארים:'+code(envGoogle(),'id="env2"'),
 'מחכים עד Live, ומתקשרים לשלוחה 5. מקישים את הקוד האישי וסולמית, ואז אומרים “תקריא לי את המיילים החדשים”'])+
-OK('ב-Logs של Render מחפשים [diag] ורואים “אישי: פעיל”.')+'<details class="gl"><summary class="sm" style="cursor:pointer">מה עוד אפשר להגיד?</summary><div>📧 “תחפש מייל מדני”, “תענה לו שאני בדרך”</div><div>📁 “תחפש בדרייב את החוזה”, “תשמיע את הקובץ”</div><div>📅 “מה יש לי מחר?”, “תקבע פגישה”</div><div>👤 “מה המספר של דני?”</div><div>✅ “תוסיף משימה לקנות חלב”</div><div>🎙️ “תשמור את הפודקאסט בדרייב”</div></details><p class="sm">כל דבר ששולח או מוחק מוקרא קודם, ומתבצע רק אחרי שאומרים “כן”.</p>')},
+OK('ב-Logs של Render מחפשים [diag] ורואים “אישי: פעיל”.')+'<details class="gl"><summary class="sm" style="cursor:pointer">דוגמאות למה שאפשר לבקש</summary><div><b>Gmail:</b> “חפש הודעה”, “תקריא את המייל האחרון”, “סכם את השרשור”, “הכן לי תשובה כטיוטה”. שליחה מתבצעת רק אחרי שהטיוטה הוקראה ואישרתם.</div><div><b>Google Drive:</b> “מצא את המסמך”, “סכם את הקובץ”, “צור מסמך חדש”, “שמור את הקובץ המצורף”. מחיקה ושיתוף דורשים אישור מפורש.</div><div><b>יומן ואנשי קשר:</b> “מה יש לי מחר?”, “מצא את מספר הטלפון של...”, “הוסף אירוע ליומן”. יצירת אירוע או מחיקתו דורשות אישור.</div><div><b>משימות ו-Google Chat:</b> “הצג את המשימות שלי”, “סמן משימה כהושלמה”, “קרא הודעות בצ׳אט”. שליחת הודעה דורשת אישור.</div><div><b>דפדפן ואינטרנט:</b> “חפש באתר...”, “פתח את הדף”, “קרא לי את העמוד”, “שמור לקריאה מאוחרת”. שליחת טופס או לחיצה על כפתור שמשנה נתונים דורשת אישור.</div><div><b>אודיו:</b> אפשר לבקש פודקאסט קולי בין שני דוברים. קובצי ההמתנה מנוהלים בתיקיית assets/hold, כמוסבר בהמשך.</div></details><p class="sm">כל דבר ששולח או מוחק מוקרא קודם, ומתבצע רק אחרי שאומרים “כן”.</p>')},
 
+function(){return pg('✨','מה עוד הסוכן יודע לעשות?','לאחר חיבור Google והקלדת הקוד האישי, נפתחות יכולות נוספות. כל יכולת תלויה בהרשאות ובשירות המתאים.',
+'<p class="flow">📧 Gmail ← 📁 Drive ← 📅 יומן ← 🌐 דפדפן ← 🤖 סוכן קולי</p>'+
+'<details class="gl" open><summary class="sm" style="cursor:pointer">Gmail – עבודה עם הדואר</summary><div>חיפוש מיילים, הקראה, סיכום הודעה או שרשור, הכנת טיוטה, מענה, העברה, תוויות, ארכיון, סימון כנקרא או כלא נקרא והשמעת קבצים מצורפים.</div><div class="warn">שליחה מתבצעת רק לאחר שהטיוטה הוקראה והמשתמש אישר. העברת מייל, מחיקה לפח ושינויים רגישים דורשים אישור.</div></details>'+
+'<details class="gl"><summary class="sm" style="cursor:pointer">Google Drive – קבצים ומסמכים</summary><div>חיפוש קבצים, קריאה וסיכום של מסמכים ו-PDF, השמעת קובצי שמע ווידאו, יצירת תיקיות, מסמכים, גיליונות וקובצי טקסט, שינוי שם והעברה לתיקייה.</div><div class="warn">מחיקה ושיתוף של קובץ דורשים אישור מפורש לפני ביצוע.</div></details>'+
+'<details class="gl"><summary class="sm" style="cursor:pointer">יומן, אנשי קשר, משימות ו-Google Chat</summary><div>הצגת אירועי יומן, יצירה ומחיקה של אירועים, איתור מספרי טלפון וכתובות דואר באנשי קשר, הצגת משימות, הוספת משימה וסימונה כהושלמה.</div><div>ב-Google Chat ניתן להציג שיחות, לקרוא הודעות ושרשורים, לחפש הודעות, להוסיף תגובה ולשלוח הודעה. חלק מכלי Chat דורשים חשבון Google Workspace והפעלת Google Chat API.</div><div class="warn">יצירת אירוע, מחיקת אירוע ושליחת הודעה דורשות אישור מפורש.</div></details>'+
+'<details class="gl"><summary class="sm" style="cursor:pointer">גלישה באינטרנט דרך הדפדפן</summary><div>חיפוש אתרים, פתיחת עמודים, קריאת תוכן, מעבר בין קישורים, חיפוש בתוך עמוד, תרגום לעברית, ניהול לשוניות, סימניות ורשימת קריאה, והשמעת מדיה בעמוד.</div><div>אפשר למלא שדות בטפסים. כניסה לאתר, הקלדת סיסמה ושליחת טופס דורשות אישור לפני הביצוע. החיפוש באינטרנט דורש הגדרת GROQ_API_KEYS.</div></details>'+
+'<details class="gl"><summary class="sm" style="cursor:pointer">פודקאסט קולי</summary><div>אפשר לבקש פודקאסט על נושא מסוים. המערכת יוצרת תסריט של שיחה בין שני דוברים ומשמיעה אותו בקולות שונים. ניתן לבחור אורך קצר, בינוני או ארוך. נדרשים מפתח Gemini למודל הטקסט ומפתח TTS להקראה.</div></details>'+
+'<details class="gl"><summary class="sm" style="cursor:pointer">מוזיקה בזמן ההמתנה לתשובה – assets/hold</summary><div>במאגר GitHub פותחים את התיקייה '+repoAction('/tree/main/assets/hold','assets/hold')+'. אפשר להעלות לשם קובצי MP3, WAV, M4A, OGG או AAC. השרת קורא אותם לפי סדר שמות הקבצים, חותך לחלקים קצרים ומעלה אותם לשלוחת השירים בימות בזמן שהמתקשר ממתין לתשובה.</div><div>מומלץ להשתמש בשמות ממוספרים, למשל 01-opening.mp3, 02-next.mp3. אחרי העלאה ל-GitHub לוחצים Commit changes, ואז מבצעים פריסה מחדש של Render כדי שהקבצים ייכללו בשרת.</div><div>במאגר הזה כבר קיימים קובצי שמע בתיקייה. אם לא הועלו קבצים חדשים, לא צריך להעלות אותם שוב.</div><div class="warn">אם Render פועל בשינה, או שחיבור ימות/השלוחה של השירים לא זמין, ההשמעה עלולה שלא להתחיל. בלוגים חפשו את ההודעות hold music ready.</div></details>'+
+'<div class="tipline">היכולות מתווספות רק כאשר ההרשאות המתאימות הוגדרו. אם כלי מסוים לא פועל, בדקו קודם את משתני Render ואת הרשאות Google, ולאחר מכן את Render Logs.</div>')},
 
 function(){return pg('🗂️','שומרים את פרופיל Chrome','הדפדפן לא צריך להישאר פתוח. שומרים את הפרופיל באופן מוצפן כדי שאפשר יהיה להחזיר אותו אחרי הפעלה מחדש.',
 '<p class="flow">🖥️ Chrome → 🔐 הצפנה → ☁️ Google Drive → 🔄 שחזור אוטומטי</p>'+
@@ -248,6 +264,24 @@ OL([
 OK('כשחיבור Chrome Desktop מוכן, אפשר לראות ולשלוט בדפדפן המרוחק. פרטי הצימוד ייכללו בגיבוי המוצפן ל-Google Drive.')+
 '<div class="warn">הקוד החד־פעמי פג במהירות. הכינו מראש את שני ה-Secrets ורק אז צרו קוד והפעילו את ה-Workflow. לעולם אל תכניסו את ADMIN_TOKEN או PIN לקובץ HTML או ל-GitHub כטקסט רגיל.</div>'+
 '<p class="sm">אם ה-Workflow נכשל, פותחים אותו בלשונית Actions וקוראים את הודעת השגיאה בלי לפרסם סודות.</p>')},
+function(){return pg('🕒','הסוכן ממשיך גם אחרי ניתוק השיחה','אפשר לשמור משימה מתוזמנת. המשימה נשמרת ב-Google Tasks והשרת מטפל בה כשהוא פועל.',
+'<p class="flow">📞 מבקשים ← 🗂️ נשמר ב-Google Tasks ← ⏰ מגיע המועד ← ⚙️ השרת מבצע</p>'+
+'<details class="gl" open><summary class="sm" style="cursor:pointer">1. תזכורת חד־פעמית במייל</summary><div>לדוגמה: “שלח לי מחר בשעה 9:00 תזכורת במייל על הפגישה”. אפשר לציין כתובת מייל אחרת; אם לא ציינתם, ההודעה נשלחת לכתובת Gmail המחוברת.</div></details>'+
+'<details class="gl"><summary class="sm" style="cursor:pointer">2. סיכום חדשות יומי במייל</summary><div>לדוגמה: “שלח לי בכל יום בשעה 7:30 סיכום חדשות למייל שלי”. הסוכן אוסף כותרות מעדכון RSS, מכין תקציר בעברית ושולח אותו במייל מדי יום. מקור החדשות ניתן לשינוי באמצעות AGENT_NEWS_RSS.</div></details>'+
+'<details class="gl"><summary class="sm" style="cursor:pointer">3. שיחת טלפון מתוזמנת אליך או למספר אחר</summary><div>לדוגמה: “תתקשר אליי מחר בשעה 18:00 ותגיד לי: הפגישה מתחילה בעוד חצי שעה”. אפשר לציין מספר אחר בישראל בפורמט מקומי, למשל 0501234567.</div><div><b>לפני יצירת המשימה:</b> הסוכן חייב להציג את המספר המדויק ואת נוסח ההודעה המדויק, להקריא אותם ולבקש אישור. רק לאחר שאמרתם במפורש כן, בתור הבא, השיחה נשמרת.</div><div>במועד שנקבע, ימות המשיח מפעילה את קמפיין ברירת המחדל של החשבון, ואז מקריאה את ההודעה האישית באמצעות TTS. לכן ייתכן שהנמען ישמע קודם את ההודעה הכללית של תבנית הקמפיין ואחריה את ההודעה האישית.</div></details>'+
+'<p><b>ניהול המשימות</b></p>'+
+'<div class="gl"><div>“אילו משימות שמורות לי?” – מציג משימות פעילות והיסטוריה.</div><div>“בטל את המשימה שמספרה ...” – מבקש לבטל משימה שעדיין לא נשלחה.</div></div>'+
+'<div class="warn">שיחה שכבר נשלחה לימות אינה ניתנת לביטול בטוח מתוך רשימת המשימות. אם לא ברור אם ימות קיבלה את בקשת החיוג, המשימה מסומנת לבדיקה ולא נשלחת שוב אוטומטית, כדי למנוע שיחה כפולה.</div>'+
+'<p><b>מה צריך להגדיר?</b></p>'+
+OL([
+'במסך OAuth של Google יש לבחור גם Google Tasks וגם Gmail send. הוספנו את ההרשאות לרשימת ההרשאות בשלב הקודם. אם יצרתם Refresh token לפני הוספתן, צריך להפיק Refresh token חדש ולעדכן את GOOGLE_REFRESH_TOKEN ב-Render.',
+'יש להגדיר ב-Render את YEMOT_TOKEN עם פרטי הגישה של ימות המשיח. כדי להשתמש במשימות האישיות נדרשים גם PERSONAL_PIN ו-PERSONAL_PHONES.',
+'לאחר שמירת המשתנים, מחכים שהשירות יחזור למצב Live. ב-Render Logs אמורה להופיע הודעה שה-agent task scheduler הופעל.'
+])+
+'<div class="warn">Render Free עלול להיכנס לשינה כשהשירות אינו פעיל. בזמן שהשרת ישן הוא אינו בודק משימות. לכן אין הבטחה שהמייל או השיחה יבוצעו בדיוק בדקה שנקבעה; הם ייבדקו כשהשרת יחזור לפעול. הסריקה מתבצעת בערך כל 30 שניות כשהשרת פעיל.</div>'+
+'<div class="warn">הסוכן ממשיך כרגע רק בשלושה סוגי משימות: תזכורת במייל, סיכום חדשות יומי במייל ושיחת טלפון מתוזמנת. בקשות רגילות לג׳ימייל, לדרייב, ליומן או לדפדפן אינן הופכות אוטומטית לתהליך רקע לאחר ניתוק.</div>'+
+'<p class="sm">במיילים שנכשלו יש עד שלושה ניסיונות חוזרים, עם המתנה של חמש דקות. שיחות טלפון שלא ברור אם נשלחו אינן נשלחות שוב אוטומטית.</p>'+
+'<p class="sm">'+repoAction('/blob/main/docs/background-agent-tasks.md','פתחו את מדריך משימות הרקע המלא')+'</p>')},
 function(){return pg('🎉🏆🎉','כל הכבוד!','משהו לא עובד? ב-Render פותחים Logs ומחפשים [diag].','<p style="text-align:center;font-size:20px">בניתם טלפון חכם!</p><details class="gl"><summary class="sm" style="cursor:pointer">בעיות נפוצות</summary><div>“אישי: לא פעיל”: חסר פתק של גוגל, הקוד האישי או מספר הטלפון.</div><div>unauthorized_client: המזהה, הסוד והטוקן לא מאותו Client. מפיקים טוקן חדש.</div><div>הקו הפסיק לגשת למייל אחרי שבוע: לא לחצתם Publish app. עושים זאת ומפיקים טוקן חדש.</div><div>הטוקן מתחיל ב-4/: זה לא הוא. צריך את זה שמתחיל ב-1//.</div><div>אפשר לבדוק את כל החיבורים בכתובת '+esc(url('/selftest'))+'</div></details><div class="row"><button class="go" onclick="boom(this)">עוד כוכבים! ⭐</button><button class="back" onclick="if(confirm(\'להתחיל מההתחלה?\')){S.done={};S.i=0;save();draw()}">מההתחלה</button></div>')}];
 function draw(){document.getElementById('pb').style.width=Math.round(S.i/TOTAL*100)+'%';
 var h='';for(var n=0;n<=TOTAL;n++)h+='<div class="dot'+(S.done[n]?' ok':'')+(n==S.i?' now':'')+'" onclick="go('+n+')">'+(S.done[n]?'✔':ICON[n])+'</div>';document.getElementById('path').innerHTML=h;
