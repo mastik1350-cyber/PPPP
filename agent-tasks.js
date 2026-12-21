@@ -64,7 +64,7 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
     if (!r.ok) throw new Error('Gmail send API ' + r.status + ': ' + JSON.stringify(j).slice(0,250));
     return j;
   }
-  async function create({kind, title, dueAt, email, query, phone, message}) {
+  async function create({kind, title, dueAt, email, query, phone, message, confirmedByUser}) {
     if (!['reminder_email','daily_news_email','phone_call'].includes(kind)) throw new Error('Unsupported task type');
     const scopes = getScopes() || [];
     const root = 'https://www.googleapis.com/auth/';
@@ -75,7 +75,8 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
     if (!Number.isFinite(when.getTime())) throw new Error('Invalid due date');
     phone = String(phone || '').replace(/[\s()-]/g,'');
     message = String(message || '').replace(/\s+/g,' ').trim().slice(0,1200);
-    if (kind === 'phone_call' && (!/^\+?\d{9,15}$/.test(phone) || !message)) throw new Error('phone_call requires a valid phone and message');
+    if (kind === 'phone_call' && (!/^0[2-9]\d{7,8}$/.test(phone) || !message)) throw new Error('phone_call requires an Israeli local-format phone number and message');
+    if (kind === 'phone_call' && confirmedByUser !== true) throw new Error('Explicit user confirmation is required before scheduling an outbound call');
     const meta = {v:1,kind,dueAt:when.toISOString(),email:email||'',query:query||'',phone,message,status:'pending',createdAt:new Date().toISOString(),attempts:0};
     const token = await getToken();
     const r = await fetch(TASKS + '/users/@me/lists/@default/tasks', {method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({title:String(title|| (kind==='daily_news_email'?'עדכון חדשות יומי':'תזכורת')).slice(0,150),notes:PREFIX+JSON.stringify(meta),due:when.toISOString() }),signal:AbortSignal.timeout(20000)});
