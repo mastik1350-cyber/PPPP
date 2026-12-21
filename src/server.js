@@ -28,6 +28,8 @@ const { MUSIC_KEY, MUSIC_ON, MUSIC_PROV } = require('./generate/music');
 const { PLAYER_ON } = require('./media/player');
 const { HAS_SHEET, PROG_COL, SHEET_ID, SHEET_POLL_MS, sheetStart } = require('./google/sheets');
 const { googleHealthWatch, personalStartupCheck } = require('./google/personal');
+const { gJson, gJsonReq, summarizeText } = require('./google/core');
+const agentTasks = require('./google/agent-tasks');
 const { startFound } = require('./media/found');
 const { SD } = require('./media/songs');
 const { configCheck, keysStartupCheck, keysWatch } = require('./core/startup-checks');
@@ -61,6 +63,7 @@ process.on('uncaughtException', e => {
 app.listen(process.env.PORT || 3000, () => {
   console.log('kav-ai up');
   browserLive.start();
+  agentTasks.start({ core: { gJson, gJsonReq }, summarizeText });
   // one-time configuration report (no secrets are printed)
   const on = x => (x ? 'כן' : 'לא');
   console.log(
