@@ -127,6 +127,7 @@ api_link=https://<כתובת-השרת-שלכם>.onrender.com/yemot
 | מדריך התקנה אינטראקטיבי | [המדריך](docs/╫ס╫ץ╫á╫ש╫¥-╫ר╫£╫ñ╫ץ╫ƒ-╫ק╫¢╫¥.html) |
 | משתני סביבה ומפתחות | [docs/environment.md](docs/environment.md) |
 | מבנה הפרויקט והקוד | [docs/architecture.md](docs/architecture.md) |
+| משימות רקע לסוכן (תזכורות וסיכום חדשות במייל) | [docs/background-agent-tasks.md](docs/background-agent-tasks.md) |
 | רשימת משתני ההגדרה | [.env.example](.env.example) |
 
 ## פיתוח למי שמעוניין
