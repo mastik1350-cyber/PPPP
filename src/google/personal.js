@@ -5,7 +5,8 @@ const { problemLog, withHint } = require('../core/diagnostics');
 const { NUM, OBJ, STR } = require('../ai/schema');
 const { announce } = require('../core/status');
 const { driveToken } = require('./drive');
-const { GMAIL_API, MAIL_CONTACTS, confirmActionTool, gJson, googleCoreState } = require('./core');
+const { GMAIL_API, MAIL_CONTACTS, confirmActionTool, gJson, googleCoreState, summarizeText } = require('./core');
+const agentTasks = require('./agent-tasks');
 const { GC, GX } = require('./services');
 const {
   driveCreateTool,
@@ -304,6 +305,14 @@ const PERSONAL_DECLS_2 = [
 ];
 PERSONAL_DECLS.push(...PERSONAL_DECLS_2);
 PERSONAL_DECLS_2.forEach(d => PERSONAL_NAMES.add(d.name));
+const AGENT_TASK_DECLS = [
+  { name: 'agent_task_create', description: 'Schedule a durable background task that runs after the phone call ends. Use kind reminder for a one-time email reminder, or daily_news for a recurring daily Hebrew news digest email. run_at must be a future ISO-8601 date/time including timezone offset. Ask for missing time or email only when needed. Do not claim an outbound phone call is scheduled.', parameters: OBJ({ kind: STR('reminder or daily_news'), title: STR('Reminder title or daily news digest title'), run_at: STR('Future ISO-8601 date/time with timezone offset'), notes: STR('Optional reminder details'), email: STR('Optional destination email; defaults to the signed-in Gmail address') }, ['kind','run_at']) },
+  { name: 'agent_task_list', description: 'List the user’s scheduled and recent background agent tasks.', parameters: OBJ({}) },
+  { name: 'agent_task_cancel', description: 'Cancel a scheduled background task by its exact id from agent_task_list.', parameters: OBJ({ id: STR('Exact task id') }, ['id']) }
+];
+PERSONAL_DECLS.push(...AGENT_TASK_DECLS);
+AGENT_TASK_DECLS.forEach(d => PERSONAL_NAMES.add(d.name));
+Object.assign(PERSONAL_STATUS, { agent_task_create: 'שומר משימה לביצוע ברקע', agent_task_list: 'בודק משימות מתוזמנות', agent_task_cancel: 'מבטל משימה' });
 // sensitive tools announce nothing before the confirmation (no status)
 Object.assign(PERSONAL_STATUS, {
   gmail_modify: 'מעדכן מייל',
@@ -338,6 +347,12 @@ async function personalCall(name, args, s, deadline) {
   );
   try {
     switch (name) {
+      case 'agent_task_create':
+        return agentTasks.createTask(args);
+      case 'agent_task_list':
+        return { tasks: agentTasks.listTasks() };
+      case 'agent_task_cancel':
+        return agentTasks.cancelTask(args.id);
       case 'drive_search':
         return await driveSearchTool(s, args, deadline);
       case 'drive_read':
