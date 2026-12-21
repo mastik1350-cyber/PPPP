@@ -2077,9 +2077,9 @@ const GC = require('./google-chat.js')({ gJson, gJsonReq, gBuffer, askConfirm, n
 
 
 async function sendAgentPhoneCall(phone, message) {
-  const normalized = String(phone || '').replace(/[\\s()-]/g, '');
-  if (!/^\\+?\\d{9,15}$/.test(normalized)) throw new Error('Invalid phone number');
-  const text = String(message || '').replace(/\\s+/g, ' ').trim().slice(0, 1200);
+  const normalized = String(phone || '').replace(/\D/g, '');
+  if (!/^\d{9,15}$/.test(normalized)) throw new Error('Invalid phone number');
+  const text = String(message || '').replace(/\s+/g, ' ').trim().slice(0, 1200);
   if (!text) throw new Error('Phone call message is empty');
   if (!RAW_TOKEN) throw new Error('Yemot credentials are not configured');
   const params = new URLSearchParams();
