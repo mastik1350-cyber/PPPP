@@ -1,22 +1,33 @@
 # Agent tasks and outbound calls
 
-Background tasks are stored in the user's Google Tasks list and continue after the phone call disconnects or the Node process restarts.
+Background tasks are stored in the user's Google Tasks default list and survive phone-call disconnects and Render process restarts.
 
 ## Supported tasks
-- `reminder_email`: one-time reminder email.
-- `daily_news_email`: recurring Hebrew news email.
-- `phone_call`: scheduled outbound call through the existing Yemot account. The message text is read aloud by Yemot's default campaign TTS mode.
+- \`reminder_email\`: one-time reminder email.
+- \`daily_news_email\`: recurring Hebrew news email.
+- \`phone_call\`: scheduled outbound call through the existing Yemot account. The AI-authored message is read aloud using Yemot's TTS mode.
 
-## Phone-call API
-Uses Yemot `RunCampaign` with `ttsMode=1` and a one-recipient `phones` JSON object. The default campaign template is used; no campaign template ID is required. Yemot's API docs describe this as personal TTS text for explicitly supplied phone numbers.
+## Yemot integration
+Uses the documented \`RunCampaign\` API with \`ttsMode=1\` and \`phones\` as a JSON object mapping the Israeli phone number to \`{ "text": "..." }\`. The API uses the account's default campaign template when \`templateId\` is omitted. Yemot plays the campaign's general recording first, followed by the personal TTS text. The account therefore needs a valid default campaign template and available units. The call does not replace the user's regular incoming IVR/content system.
 
-Required existing configuration:
-- `YEMOT_TOKEN` or `YEMOT_API_USERNAME` + `YEMOT_API_PASSWORD`
-- Google Tasks and Gmail OAuth scopes for the background scheduler.
+The returned campaign ID is stored, and \`GetCampaignStatus\` is polled until Yemot reports completion. The task records completed/failed recipient counts.
 
-Phone calls are initiated only when the agent creates an explicit `phone_call` task. Calls are retried up to three times on errors. The campaign ID is stored with the task when returned.
+## Safety and reliability
+- An outbound call task requires explicit user confirmation for the exact recipient and message.
+- Calls are not blindly retried after an ambiguous submission/network error. They are marked \`needs_review\` to avoid accidentally calling someone twice.
+- If the process restarts while a call submission is in progress, the task is moved to \`needs_review\` rather than automatically resubmitted.
+- Email tasks are retried up to three times on failure.
+- Google Tasks pagination is followed for up to 500 stored tasks.
+
+## Required configuration
+- Google OAuth: \`https://www.googleapis.com/auth/tasks\`
+- Email task types also require \`https://www.googleapis.com/auth/gmail.send\` or \`https://mail.google.com/\`
+- Yemot credentials: \`YEMOT_TOKEN\` or \`YEMOT_API_USERNAME\` + \`YEMOT_API_PASSWORD\`
+- Existing personal-access configuration (\`PERSONAL_PIN\`, \`PERSONAL_PHONES\`)
+- Optional: \`AGENT_EMAIL\`, \`AGENT_NEWS_RSS\`, \`AGENT_TASK_POLL_MS\`
 
 ## Limitations
-- Yemot's TTS voice is used to read the AI-authored message; this does not upload a Gemini-generated audio file.
-- The current scheduler polls from the Render web service. Render Free can sleep while idle, so exact-time execution is not guaranteed until an always-on scheduler or Yemot-side scheduling is configured.
-- End-to-end testing requires the user's Yemot account and a permitted test recipient. No live call has been placed by this code change.
+- Yemot performs the TTS rendering and phone playback. This path does not upload a separate Gemini-generated audio file.
+- The scheduler runs inside the Render web service. Render Free may sleep while idle, so exact-time execution is not guaranteed. A reliable always-on scheduler or Yemot-side scheduling is needed for strict timing.
+- The daily news recurrence currently repeats after 24 hours; it is not yet a timezone-aware wall-clock schedule.
+- No production deployment or live call has been performed. Account-level OAuth, the default Yemot campaign template, balance, caller ID, and a permitted test recipient must be verified before live use.
