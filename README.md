@@ -23,6 +23,7 @@
 | webbrowse.js, filters.js | גלישה דרך הקו ובדיקות הסינון |
 | google-chat.js, google-extra.js | חיבורי Google נוספים |
 | scripts/ | התקנות, הפעלה ושחזור לפני עליית השירות |
+| assets/hold/ | קובצי שמע משותפים שמתנגנים בזמן ההמתנה לתשובה; מעלים לכאן MP3/WAV/M4A/OGG/AAC |
 | docs/ | מדריכים ותיעוד |
 | .github/workflows/ | בדיקות אוטומטיות ב־GitHub Actions |
 | .env.example | רשימת משתני סביבה לדוגמה, ללא ערכים סודיים |
