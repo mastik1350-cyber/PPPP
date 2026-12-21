@@ -4,7 +4,8 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "postinstall": "node scripts/install-ytdlp.js"
+    "postinstall": "node scripts/install-ytdlp.js",
+    "test": "node --test"
   },
   "dependencies": {
     "express": "^4.19.2",
