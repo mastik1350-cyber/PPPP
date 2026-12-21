@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { GMAIL_API } = require('./core');
 
-const STORE = process.env.AGENT_TASK_STORE || (process.env.RENDER ? '/data/agent-tasks.json' : path.join(process.cwd(), 'data', 'agent-tasks.json'));
+const STORE = process.env.AGENT_TASK_STORE || (fs.existsSync('/data') ? '/data/agent-tasks.json' : path.join(process.cwd(), 'data', 'agent-tasks.json'));
 const POLL_MS = Math.max(10000, Number(process.env.AGENT_TASK_POLL_MS) || 30000);
 const MAX_ATTEMPTS = 3;
 let running = false;
@@ -20,7 +20,17 @@ function readStore() {
   ensureStore();
   try {
     const value = JSON.parse(fs.readFileSync(STORE, 'utf8'));
-    return { version: 1, tasks: Array.isArray(value.tasks) ? value.tasks : [] };
+    const tasks = Array.isArray(value.tasks) ? value.tasks : [];
+    let recovered = false;
+    for (const task of tasks) {
+      if (task.status === 'running' && Date.now() - new Date(task.startedAt || 0).getTime() > 5 * 60000) {
+        task.status = 'scheduled';
+        task.runAt = new Date(Date.now() + 10000).toISOString();
+        recovered = true;
+      }
+    }
+    if (recovered) writeStore({ version: 1, tasks });
+    return { version: 1, tasks };
   } catch (e) {
     console.error('[agent-tasks] store unreadable:', e.message);
     return { version: 1, tasks: [] };
