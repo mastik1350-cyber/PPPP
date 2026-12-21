@@ -31,9 +31,33 @@ RUN curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor
 # Limit the maximum virtual Xorg framebuffer size on the 512 MiB Render instance.
 # 3072 KiB supports a practical 1024x600/1024x768 desktop but rejects the
 # 1536x730 mode requested by the previous client session.
-RUN sed -i -E 's/^XORG_DUMMY_VIDEO_RAM = [0-9]+ # KiB$/XORG_DUMMY_VIDEO_RAM = 3072 # KiB/' /opt/google/chrome-remote-desktop/chrome-remote-desktop \
- && grep -q '^XORG_DUMMY_VIDEO_RAM = 3072 # KiB$' /opt/google/chrome-remote-desktop/chrome-remote-desktop \
- && echo "[CRD] Xorg virtual framebuffer video memory capped at 3072 KiB"
+RUN if grep -qE '^XORG_DUMMY_VIDEO_RAM = [0-9]+ # KiB
+
+# Run the legacy single-process CRD host as an unprivileged account.
+# The app itself remains root so Puppeteer can manage the shared Chrome profile.
+RUN getent group chrome-remote-desktop >/dev/null 2>&1 || groupadd --system chrome-remote-desktop
+RUN useradd --create-home --uid 10001 --shell /bin/bash crd \
+ && usermod -aG chrome-remote-desktop crd \
+ && test -x /opt/google/chrome-remote-desktop/start-host \
+ && test -x /opt/google/chrome-remote-desktop/chrome-remote-desktop \
+ && test -x /usr/bin/openbox-session \
+ && test -x /usr/bin/xdpyinfo \
+ && test -x /usr/bin/xhost
+
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY scripts ./scripts
+RUN npm install --omit=dev
+COPY . .
+RUN mkdir -p /data/chrome-profile
+EXPOSE 3000 6080
+CMD ["sh", "scripts/start.sh"]
+ /opt/google/chrome-remote-desktop/chrome-remote-desktop; then \
+      sed -i -E 's/^XORG_DUMMY_VIDEO_RAM = [0-9]+ # KiB$/XORG_DUMMY_VIDEO_RAM = 3072 # KiB/' /opt/google/chrome-remote-desktop/chrome-remote-desktop \
+      && echo "[CRD] Xorg virtual framebuffer video memory capped at 3072 KiB"; \
+    else \
+      echo "[CRD] XORG_DUMMY_VIDEO_RAM setting not found; keeping package default"; \
+    fi
 
 # Run the legacy single-process CRD host as an unprivileged account.
 # The app itself remains root so Puppeteer can manage the shared Chrome profile.
