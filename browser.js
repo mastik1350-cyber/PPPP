@@ -68,6 +68,25 @@ function topProcessMemory(limit = 8) {
   return rows.sort((a, b) => b.rssMiB - a.rssMiB).slice(0, limit);
 }
 
+// Once CRD has its own Xorg display (:20), the bootstrap Xvfb (:99) is redundant.
+// Stop only that exact display to reclaim memory on Render's 512 MiB instance.
+function stopFallbackXvfb() {
+  const stopped = [];
+  try {
+    for (const pid of fs.readdirSync('/proc').filter(x => /^\\d+$/.test(x))) {
+      try {
+        const argv = fs.readFileSync('/proc/' + pid + '/cmdline', 'utf8').split('\\0');
+        if (path.basename(argv[0] || '') === 'Xvfb' && argv[1] === ':99') {
+          process.kill(Number(pid), 'SIGTERM');
+          stopped.push(Number(pid));
+        }
+      } catch (_) {}
+    }
+  } catch (_) {}
+  crdLog('fallback_xvfb_cleanup', { stopped });
+  return stopped.length;
+}
+
 function memorySnapshot() {
   const mem = process.memoryUsage();
   const read = p => { try { return fs.readFileSync(p, 'utf8').trim(); } catch (_) { return null; } };
@@ -195,6 +214,7 @@ async function restoreCrdState() {
     if (!(await waitForCrdDisplay(60000))) throw new Error('שירות CRD פועל אך התצוגה לא עלתה');
     process.env.DISPLAY = CRD_DISPLAY;
     process.env.BROWSER_VIEW = '1';
+    stopFallbackXvfb();
     const b = await launch();
     if (!(b && b.connected)) throw new Error('Chrome לא הצליח לעלות בתצוגה המרוחקת');
     crdLog('pairing_restored_from_environment', { configFile: path.basename(configPath) });
@@ -230,7 +250,7 @@ async function launch() {
       defaultViewport: { width: 800, height: 500 },
       handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false,
       args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--password-store=basic',
-        '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', '--renderer-process-limit=2', '--process-per-site',
+        '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', '--renderer-process-limit=1', '--process-per-site',
         '--disable-default-apps', '--disable-notifications', '--disable-breakpad',
         '--disable-features=MediaRouter,Translate', '--lang=he-IL']
     });
@@ -366,7 +386,7 @@ function start() {
   setInterval(() => {
     const m = memorySnapshot();
     const high = m.cgroupCurrentMiB !== null && m.cgroupLimitMiB
-      ? m.cgroupCurrentMiB / m.cgroupLimitMiB >= 0.85
+      ? m.cgroupCurrentMiB / m.cgroupLimitMiB >= 0.72
       : m.rssMiB >= 435;
     console.log('[RUNTIME] ' + JSON.stringify({
       time: new Date().toISOString(), level: high ? 'WARN' : 'INFO', ...m,
@@ -588,12 +608,13 @@ $('c').value='';$('p').value='';$('t').value='';$('b').disabled=false;
       stage = 'chromium_launch';
       process.env.DISPLAY = CRD_DISPLAY;
       process.env.BROWSER_VIEW = '1';
+      stopFallbackXvfb();
       const b = await launch();
       const status = await crdStatus();
       if (!status.ready || !(b && b.connected)) throw new Error('הבדיקה הסופית נכשלה: ' + JSON.stringify(status));
       stage = 'completed';
       profilePersistence.start();
-      crdLog('pair_completed', { requestId, durationMs: Date.now() - startedAt, runtime: memorySnapshot() });
+      crdLog('pair_completed', { requestId, durationMs: Date.now() - startedAt, runtime: memorySnapshot(), topProcesses: topProcessMemory(10) });
       await profilePersistence.save();
       res.json({ ...status, browserVisible: true, requestId, durationMs: Date.now() - startedAt, output: output.slice(-700) });
     } catch (e) {
