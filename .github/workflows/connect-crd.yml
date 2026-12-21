@@ -1,0 +1,41 @@
+name: Connect Chrome Remote Desktop
+
+on:
+  workflow_dispatch:
+    inputs:
+      crd_code:
+        description: "קוד Google החד-פעמי — רק הערך שאחרי --code="
+        required: true
+        type: string
+
+jobs:
+  connect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send pairing details to the personal Render service
+        env:
+          RENDER_SERVICE_URL: ${{ vars.RENDER_SERVICE_URL }}
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+          CRD_CODE: ${{ inputs.crd_code }}
+          CRD_PIN: ${{ secrets.CRD_PIN }}
+        run: |
+          set -eu
+          test -n "$RENDER_SERVICE_URL"
+          test -n "$ADMIN_TOKEN"
+          test -n "$CRD_CODE"
+          test -n "$CRD_PIN"
+          case "$RENDER_SERVICE_URL" in
+            https://*.onrender.com|https://*.onrender.com/) ;;
+            *)
+              echo "יש להגדיר Repository variable בשם RENDER_SERVICE_URL עם כתובת שירות Render אישית וללא נתיב." >&2
+              exit 1
+              ;;
+          esac
+          RENDER_SERVICE_URL="${RENDER_SERVICE_URL%/}"
+          echo "::add-mask::$CRD_CODE"
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            --url "$RENDER_SERVICE_URL/browser/crd-pair" \
+            --header "Content-Type: application/json" \
+            --header "x-admin-token: $ADMIN_TOKEN" \
+            --data "$(jq -n --arg code "$CRD_CODE" --arg pin "$CRD_PIN" '{code:$code,pin:$pin}')"
