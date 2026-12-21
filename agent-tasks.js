@@ -56,7 +56,7 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
     if (!r.ok) throw new Error('Gmail send API ' + r.status + ': ' + JSON.stringify(j).slice(0,250));
     return j;
   }
-  async function create({kind, title, dueAt, email, query}) {
+  async function create({kind, title, dueAt, email, query, phone, message}) {
     if (!['reminder_email','daily_news_email','phone_call'].includes(kind)) throw new Error('Unsupported task type');
     if (kind === 'phone_call') { const p=String(arguments[0]?.phone||'').replace(/[\\s()-]/g,''); if(!/^\\+?\\d{9,15}$/.test(p)) throw new Error('Invalid phone number'); if(!String(arguments[0]?.message||'').trim()) throw new Error('Phone call message is required'); }
     const when = new Date(dueAt);
@@ -123,8 +123,8 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
   function start() {
     if(started) return;
     const scopes=getScopes(), root='https://www.googleapis.com/auth/';
-    if(!scopes.includes(root+'tasks') || (!scopes.includes(root+'gmail.send') && !scopes.includes('https://mail.google.com/'))) {
-      console.log('[agent-tasks] disabled: requires Google Tasks and Gmail send scopes'); return;
+    if(!scopes.includes(root+'tasks')) {
+      console.log('[agent-tasks] disabled: requires Google Tasks scope'); return;
     }
     started=true; timer=setInterval(tick,Math.max(15000,Number(pollMs)||30000)); timer.unref?.(); tick();
     console.log('[agent-tasks] scheduler started');
