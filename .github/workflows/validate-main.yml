@@ -1,0 +1,27 @@
+name: Validate main branch
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Check project source
+        run: npm run check
+      - name: Run tests
+        run: npm test
+      - name: Check interactive HTML guide JavaScript
+        run: |
+          node -e "const fs=require('fs'); const html=fs.readFileSync('docs/╫ס╫ץ╫á╫ש╫¥-╫ר╫£╫ñ╫ץ╫ƒ-╫ק╫¢╫¥.html','utf8'); const scripts=[...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)].map(x=>x[1]); if(!scripts.length) throw new Error('No inline JavaScript found in the HTML guide'); fs.writeFileSync('/tmp/guide-inline.js',scripts.join('\\n'));"
+          node --check /tmp/guide-inline.js
