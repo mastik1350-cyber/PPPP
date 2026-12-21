@@ -65,7 +65,7 @@ async function createTask(args, core) {
   const runAtDate = new Date(args.run_at);
   if (!Number.isFinite(runAtDate.getTime()) || runAtDate.getTime() < Date.now() + 15000)
     return { error: 'run_at must be a future date/time (ISO 8601)' };
-  const title = String(args.title || (kind === 'daily_news' ? 'סיכום חדשות יומי' : '')).replace(/[\r\n]+/g, ' ').trim().slice(0, 180);
+  const title = String(args.title || (kind === 'daily_news' ? 'סיכום חדשות יומי' : kind === 'phone_call' ? 'שיחת טלפון מתוזמנת' : '')).replace(/[\r\n]+/g, ' ').trim().slice(0, 180);
   if (!title) return { error: 'missing title' };
   const email = String(args.email || '').trim();
   if (kind !== 'phone_call' && email && !validEmail(email)) return { error: 'email is invalid' };
@@ -101,6 +101,8 @@ async function listTasks(core) {
     .map(({ task, meta }) => ({
       id: task.id, kind: meta.kind, title: meta.title, run_at: meta.runAt,
       repeat: meta.repeat, status: meta.status, attempts: meta.attempts || 0,
+      ...(meta.phone ? { phone: meta.phone } : {}),
+      ...(meta.campaignId ? { campaign_id: meta.campaignId } : {}),
       ...(meta.lastError ? { last_error: meta.lastError } : {})
     }));
 }
