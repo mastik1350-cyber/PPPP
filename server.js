@@ -2116,7 +2116,7 @@ const agentTasks = require('./agent-tasks.js')({
   getCampaignStatus: getAgentCampaignStatus
 });
 const AGENT_TASK_DECLS = [
-  { name: 'agent_task_create', description: 'Create a durable background task that continues after the phone call ends. For reminder_email or daily_news_email provide email and due_at. For phone_call provide phone, message and due_at; the message is read aloud by Yemot TTS using the account default campaign template.', parameters: OBJ({ kind: STR('reminder_email, daily_news_email or phone_call'), title: STR('Task title or short description'), due_at: STR('ISO 8601 date/time including timezone offset'), email: STR('Destination email for email tasks'), query: STR('Optional topic/filter for daily news'), phone: STR('Recipient phone number for phone_call'), message: STR('Exact message to be read aloud to the recipient') }, ['kind','due_at']) },
+  { name: 'agent_task_create', description: 'Create a durable background task that continues after the phone call ends. For reminder_email or daily_news_email provide email and due_at. For phone_call provide phone, message and due_at; the message is read aloud by Yemot TTS using the account default campaign template.', parameters: OBJ({ kind: STR('reminder_email, daily_news_email or phone_call'), title: STR('Task title or short description'), due_at: STR('ISO 8601 date/time including timezone offset'), email: STR('Destination email for email tasks'), query: STR('Optional topic/filter for daily news'), phone: STR('Israeli local-format recipient phone number for phone_call'), message: STR('Exact message to be read aloud to the recipient'), confirmed_by_user: { type: 'BOOLEAN', description: 'True only after the user explicitly approved this exact outbound call' } }, ['kind','due_at']) },
   { name: 'agent_task_list', description: 'List the user\'s pending and completed durable background tasks.', parameters: OBJ({}) },
   { name: 'agent_task_cancel', description: 'Cancel a durable background task by its ID from agent_task_list.', parameters: OBJ({ id: STR('Task ID') }, ['id']) }
 ];
@@ -2403,7 +2403,7 @@ async function personalCall(name, args, s, deadline) {
   console.log('[personal]', name, name === 'mail_draft' || name === 'mail_send' ? '' : String(args.query || args.number || '').slice(0, 60));
   try {
     switch (name) {
-      case 'agent_task_create': return await agentTasks.create({ kind: args.kind, title: args.title, dueAt: args.due_at, email: args.email, query: args.query, phone: args.phone, message: args.message });
+      case 'agent_task_create': return await agentTasks.create({ kind: args.kind, title: args.title, dueAt: args.due_at, email: args.email, query: args.query, phone: args.phone, message: args.message, confirmedByUser: args.confirmed_by_user });
       case 'agent_task_list': return await agentTasks.list();
       case 'agent_task_cancel': return await agentTasks.cancel(args.id);
       case 'drive_search': return await driveSearchTool(s, args, deadline);
