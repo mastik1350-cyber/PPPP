@@ -136,8 +136,12 @@ app.listen(process.env.PORT || 3000, () => {
     if (HAS_GOOGLE && HAS_PERSONAL) {
       const taskScope = needScope('משימות רקע', ['tasks']);
       const mailScope = needScope('שליחת התראות במייל', ['gmail.send', 'mail.google.com']);
-      if (!taskScope && !mailScope) agentTasks.start({ core: { gJson, gJsonReq }, summarizeText });
-      else console.warn('[agent-tasks] לא הופעל: חסרה הרשאת Google Tasks או Gmail send בטוקן');
+      if (!taskScope) {
+        agentTasks.start({ core: { gJson, gJsonReq }, summarizeText });
+        if (mailScope) console.warn('[agent-tasks] שיחות טלפון מתוזמנות זמינות; משימות מייל כבויות עד הוספת הרשאת Gmail send');
+      } else {
+        console.warn('[agent-tasks] לא הופעל: חסרה הרשאת Google Tasks בטוקן');
+      }
     }
     await googleHealthWatch(true).catch(e => console.error('[diag] google check crashed:', e && e.message));
     const gmin = process.env.GOOGLE_CHECK_MIN === undefined ? 60 : parseInt(process.env.GOOGLE_CHECK_MIN, 10);
