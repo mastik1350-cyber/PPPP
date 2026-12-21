@@ -58,16 +58,14 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
   }
   async function create({kind, title, dueAt, email, query, phone, message}) {
     if (!['reminder_email','daily_news_email','phone_call'].includes(kind)) throw new Error('Unsupported task type');
-    if (kind === 'phone_call') { const p=String(arguments[0]?.phone||'').replace(/[\\s()-]/g,''); if(!/^\\+?\\d{9,15}$/.test(p)) throw new Error('Invalid phone number'); if(!String(arguments[0]?.message||'').trim()) throw new Error('Phone call message is required'); }
     const when = new Date(dueAt);
     if (!Number.isFinite(when.getTime())) throw new Error('Invalid due date');
-    const input = arguments[0] || {};
-    const phone = String(input.phone || '').replace(/[\\s()-]/g,'');
-    const message = String(input.message || '').replace(/\\s+/g,' ').trim().slice(0,1200);
-    if (kind === 'phone_call' && (!/^\\+?\\d{9,15}$/.test(phone) || !message)) throw new Error('phone_call requires a valid phone and message');
+    phone = String(phone || '').replace(/[\s()-]/g,'');
+    message = String(message || '').replace(/\s+/g,' ').trim().slice(0,1200);
+    if (kind === 'phone_call' && (!/^\+?\d{9,15}$/.test(phone) || !message)) throw new Error('phone_call requires a valid phone and message');
     const meta = {v:1,kind,dueAt:when.toISOString(),email:email||'',query:query||'',phone,message,status:'pending',createdAt:new Date().toISOString(),attempts:0};
     const token = await getToken();
-    const r = await fetch(TASKS + '/users/@me/lists/@default/tasks', {method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({title:String(title|| (kind==='daily_news_email'?'עדכון חדשות יומי':'תזכורת'),).slice(0,150),notes:PREFIX+JSON.stringify(meta),due:when.toISOString() }),signal:AbortSignal.timeout(20000)});
+    const r = await fetch(TASKS + '/users/@me/lists/@default/tasks', {method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({title:String(title|| (kind==='daily_news_email'?'עדכון חדשות יומי':'תזכורת')).slice(0,150),notes:PREFIX+JSON.stringify(meta),due:when.toISOString() }),signal:AbortSignal.timeout(20000)});
     const j=await r.json().catch(()=>({}));
     if(!r.ok) throw new Error('Google Tasks create '+r.status+': '+JSON.stringify(j).slice(0,250));
     return clean(j);
