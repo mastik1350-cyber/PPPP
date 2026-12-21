@@ -31,7 +31,7 @@ RUN curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor
 # Limit the maximum virtual Xorg framebuffer size on the 512 MiB Render instance.
 # 3072 KiB supports a practical 1024x600/1024x768 desktop but rejects the
 # 1536x730 mode requested by the previous client session.
-RUN if grep -qE '^XORG_DUMMY_VIDEO_RAM = [0-9]+ # KiB
+RUN if grep -q XORG_DUMMY_VIDEO_RAM /opt/google/chrome-remote-desktop/chrome-remote-desktop; then sed -i 's/XORG_DUMMY_VIDEO_RAM = .*/XORG_DUMMY_VIDEO_RAM = 3072 # KiB/' /opt/google/chrome-remote-desktop/chrome-remote-desktop && echo '[CRD] Xorg framebuffer memory capped at 3072 KiB'; else echo '[CRD] XORG_DUMMY_VIDEO_RAM setting not found; keeping package default'; fi
 
 # Run the legacy single-process CRD host as an unprivileged account.
 # The app itself remains root so Puppeteer can manage the shared Chrome profile.
