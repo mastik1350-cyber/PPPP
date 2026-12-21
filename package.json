@@ -1,9 +1,19 @@
 {
   "name": "kav-ai",
   "version": "1.0.0",
-  "main": "server.js",
+  "private": true,
+  "description": "Kav AI (קו AI): Hebrew voice AI line for Yemot HaMashiach, powered by Gemini",
+  "main": "src/server.js",
   "scripts": {
-    "start": "node server.js",
+    "start": "node src/server.js",
+    "check": "node scripts/check.js",
+    "lint": "eslint src scripts test",
+    "format": "prettier --write src scripts test eslint.config.js",
+    "format:check": "prettier --check src scripts test eslint.config.js",
+    "verify": "node scripts/verify-refs.js",
+    "test": "node --test \"test/**/*.test.js\" && node scripts/smoke.js",
+    "test:unit": "node --test \"test/**/*.test.js\"",
+    "test:smoke": "node scripts/smoke.js",
     "postinstall": "node scripts/install-ytdlp.js"
   },
   "dependencies": {
@@ -14,5 +24,9 @@
   "engines": {
     "node": ">=20"
   },
-  "description": "Kav AI (קו AI): Hebrew voice AI line for Yemot HaMashiach, powered by Gemini"
+  "devDependencies": {
+    "eslint": "^9.39.5",
+    "globals": "^17.15.0",
+    "prettier": "3.10.3"
+  }
 }

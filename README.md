@@ -2,10 +2,10 @@
 
 # קו AI
 
-**מדריך אינטראקטיבי:** [בונים טלפון חכם](בונים-טלפון-חכם.html) — מדריך שלבים בעברית עם צילומי מסך.
-
 קו טלפון חכם בעברית: מתקשרים לימות המשיח, שואלים בקול או בהקלדה, ו-Gemini עונה בקול.
 תומך בחיפוש באינטרנט (Groq), בהיסטוריית שיחות, ובמעבר אוטומטי בין מודלים כשהמכסה נגמרת.
+
+**מדריך אינטראקטיבי:** [בונים טלפון חכם](docs/בונים-טלפון-חכם.html) — מדריך שלבים בעברית עם צילומי מסך.
 
 ## התקנה בקצרה
 
@@ -165,7 +165,53 @@ api_link=https://<השירות שלך>.onrender.com/yemot
 
 **סינון קבוע:** כל שיר נבדק על הצליל עצמו לפני ההשמעה, ושיר עם קול אישה או ילדה לא מושמע. גם שיר שהבדיקה עליו לא ברורה לא מושמע. כללי התוכן של הטקסט פעילים תמיד ואי אפשר לכבות אותם בגרסה הזו.
 
-**מוזיקה בהמתנה:** קובץ בנתיב `assets/hold.mp3` מועלה לבד ומתנגן בזמן שהקו עובד.
+**מוזיקה בהמתנה:** קבצי השמע שבתיקייה `assets/hold/` (או קובץ בודד בנתיב `assets/hold.mp3`) מועלים לבד, ומתנגנים לפי סדר שמות הקבצים, ומתנגן בזמן שהקו עובד.
+
+## מבנה המאגר
+
+```
+.
+├── src/
+│   ├── server.js           נקודת הכניסה: Express, חיבור הנתיבים, הפעלה
+│   ├── core/               הגדרות משותפות, עזרים, אבחון תקלות, הודעות סטטוס, בדיקות הפעלה
+│   ├── safety/filters.js   כללי התוכן (RULES) ופסק הדין של בדיקת הקול
+│   ├── yemot/              לקוח ימות המשיח
+│   ├── ai/                 Gemini, Groq, הקראה (TTS), בדיקת קול, ההנחיה למודל
+│   ├── media/              ffmpeg, יוטיוב, נגן, שירים ומוזיקת המתנה
+│   ├── google/             Drive, Sheets, Gmail ושאר שירותי גוגל
+│   ├── generate/           פודקאסט ויצירת שירים
+│   ├── call/               זרימת השיחה: קלט, תור, נגן, היסטוריה
+│   ├── routes/             נתיבי HTTP (yemot, history, songs, diagnostics)
+│   └── browser/            Chrome קבוע (chrome.js) וגלישה בטלפון (webbrowse.js)
+├── scripts/
+│   ├── start.sh            הפעלת הקונטיינר (Chrome Remote Desktop, מצב התחברות, השרת)
+│   ├── install-ytdlp.js    מוריד את yt-dlp אחרי npm install
+│   ├── check.js            בדיקת תחביר (npm run check)
+│   └── smoke.js            שיחה מדומה (npm test)
+├── assets/hold/            קבצי מוזיקת ההמתנה (לפי סדר שמות הקבצים)
+├── docs/                   architecture.md, browser.md, environment.md
+├── .github/workflows/      ci.yml, connect-crd.yml, check-crd-status.yml
+├── CLAUDE.md               הוראות להקמה (וכללים שאסור לשנות)
+├── Dockerfile, render.yaml, package.json, eslint.config.js
+└── .env.example, .nvmrc, .editorconfig, .gitattributes
+```
+
+## פיתוח
+
+```
+nvm use          # Node 22
+npm install      # מתקין גם את yt-dlp (Linux בלבד)
+npm run check    # בדיקת תחביר
+npm run lint     # שמות לא מוגדרים וטעויות טעינה
+npm run format   # עיצוב אוטומטי של הקוד (Prettier)
+npm test         # בדיקות יחידה ושיחה מדומה
+npm run verify   # כל ההפניות בין הקבצים נכונות
+npm start        # השרת על פורט 3000
+```
+
+מפת המודולים וגרף התלויות: [docs/architecture.md](docs/architecture.md). הסבר מפורט על הדפדפן הקבוע, ההתחברות והגלישה: [docs/browser.md](docs/browser.md).
+
+**GitHub Actions:** הכתובת של השירות ב-Render נקבעת במשתנה המאגר `RENDER_SERVICE_URL` (Settings, Secrets and variables, Actions, Variables). הסודות `ADMIN_TOKEN` ו-`CRD_PIN` נשמרים באותו מקום, בלשונית Secrets.
 
 ## כתובות
 
