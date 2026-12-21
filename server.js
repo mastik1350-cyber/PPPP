@@ -2078,21 +2078,32 @@ const GC = require('./google-chat.js')({ gJson, gJsonReq, gBuffer, askConfirm, n
 
 async function sendAgentPhoneCall(phone, message) {
   const normalized = String(phone || '').replace(/\D/g, '');
-  if (!/^\d{9,15}$/.test(normalized)) throw new Error('Invalid phone number');
+  if (!/^0[2-9]\d{7,8}$/.test(normalized)) throw new Error('Use an Israeli phone number in local format, for example 05XXXXXXXX');
   const text = String(message || '').replace(/\s+/g, ' ').trim().slice(0, 1200);
   if (!text) throw new Error('Phone call message is empty');
   if (!RAW_TOKEN) throw new Error('Yemot credentials are not configured');
   const params = new URLSearchParams();
   params.set('token', String(TOKEN));
   params.set('ttsMode', '1');
-  params.set('phones', JSON.stringify({ [normalized]: text }));
+  params.set('phones', JSON.stringify({ [normalized]: { text } }));
   const r = await http(YM + 'RunCampaign?' + params.toString(), { method: 'GET' }, 30000);
   const raw = await r.text();
   let j = {}; try { j = JSON.parse(raw); } catch {}
   if (!r.ok || (j.responseStatus && j.responseStatus !== 'OK')) {
     throw new Error('Yemot RunCampaign failed: ' + (j.message || j.responseMessage || raw).slice(0, 220));
   }
-  return { campaignId: j.campaignId || '', templateId: j.templateId || null, pending: j.pending ?? null, phone: normalized };
+  if (!j.campaignId) throw new Error('Yemot did not return campaignId');
+  return { campaignId: j.campaignId, templateId: j.templateId || null, pending: j.pending ?? null, phone: normalized };
+}
+async function getAgentCampaignStatus(campaignId) {
+  const params = new URLSearchParams({ token: String(TOKEN), campaignId, entries: 'all' });
+  const r = await http(YM + 'GetCampaignStatus?' + params.toString(), { method: 'GET' }, 20000);
+  const raw = await r.text();
+  let j = {}; try { j = JSON.parse(raw); } catch {}
+  if (!r.ok || (j.responseStatus && j.responseStatus !== 'OK')) {
+    throw new Error('Yemot GetCampaignStatus failed: ' + (j.message || j.responseMessage || raw).slice(0, 220));
+  }
+  return j;
 }
 
 const agentTasks = require('./agent-tasks.js')({
@@ -2101,7 +2112,8 @@ const agentTasks = require('./agent-tasks.js')({
   getEmail: () => process.env.AGENT_EMAIL || '',
   newsRss: process.env.AGENT_NEWS_RSS,
   pollMs: process.env.AGENT_TASK_POLL_MS,
-  sendPhoneCall: sendAgentPhoneCall
+  sendPhoneCall: sendAgentPhoneCall,
+  getCampaignStatus: getAgentCampaignStatus
 });
 const AGENT_TASK_DECLS = [
   { name: 'agent_task_create', description: 'Create a durable background task that continues after the phone call ends. For reminder_email or daily_news_email provide email and due_at. For phone_call provide phone, message and due_at; the message is read aloud by Yemot TTS using the account default campaign template.', parameters: OBJ({ kind: STR('reminder_email, daily_news_email or phone_call'), title: STR('Task title or short description'), due_at: STR('ISO 8601 date/time including timezone offset'), email: STR('Destination email for email tasks'), query: STR('Optional topic/filter for daily news'), phone: STR('Recipient phone number for phone_call'), message: STR('Exact message to be read aloud to the recipient') }, ['kind','due_at']) },
