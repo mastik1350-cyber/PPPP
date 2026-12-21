@@ -7,7 +7,7 @@ const tasks = require('../src/google/agent-tasks');
 const remote = [];
 const core = {
   async gJson(_kind, url) {
-    assert.match(url, /tasks\\/v1\\/lists\\/%40default\\/tasks/);
+    assert.match(url, /tasks\/v1\/lists\/%40default\/tasks/);
     return { items: remote };
   },
   async gJsonReq(_kind, method, url, body) {
