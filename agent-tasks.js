@@ -16,9 +16,9 @@ function parseTask(t) {
 function clean(t) {
   const x = parseTask(t);
   if (!x) return null;
-  return { id: t.id, title: t.title, kind: x.kind, dueAt: x.dueAt, status: x.status, email: x.email || '' };
+  return { id: t.id, title: t.title, kind: x.kind, dueAt: x.dueAt, status: x.status, email: x.email || '', phone: x.phone || '', campaignId: x.campaignId || '' };
 }
-module.exports = function createAgentTasks({ getToken, getScopes, getEmail, newsRss, pollMs }) {
+module.exports = function createAgentTasks({ getToken, getScopes, getEmail, newsRss, pollMs, sendPhoneCall }) {
   let timer = null, busy = false, started = false;
   async function request(path, options={}) {
     const token = await getToken();
@@ -57,10 +57,15 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
     return j;
   }
   async function create({kind, title, dueAt, email, query}) {
-    if (!['reminder_email','daily_news_email'].includes(kind)) throw new Error('Unsupported task type');
+    if (!['reminder_email','daily_news_email','phone_call'].includes(kind)) throw new Error('Unsupported task type');
+    if (kind === 'phone_call') { const p=String(arguments[0]?.phone||'').replace(/[\\s()-]/g,''); if(!/^\\+?\\d{9,15}$/.test(p)) throw new Error('Invalid phone number'); if(!String(arguments[0]?.message||'').trim()) throw new Error('Phone call message is required'); }
     const when = new Date(dueAt);
     if (!Number.isFinite(when.getTime())) throw new Error('Invalid due date');
-    const meta = {v:1,kind,dueAt:when.toISOString(),email:email||'',query:query||'',status:'pending',createdAt:new Date().toISOString(),attempts:0};
+    const input = arguments[0] || {};
+    const phone = String(input.phone || '').replace(/[\\s()-]/g,'');
+    const message = String(input.message || '').replace(/\\s+/g,' ').trim().slice(0,1200);
+    if (kind === 'phone_call' && (!/^\\+?\\d{9,15}$/.test(phone) || !message)) throw new Error('phone_call requires a valid phone and message');
+    const meta = {v:1,kind,dueAt:when.toISOString(),email:email||'',query:query||'',phone,message,status:'pending',createdAt:new Date().toISOString(),attempts:0};
     const token = await getToken();
     const r = await fetch(TASKS + '/users/@me/lists/@default/tasks', {method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({title:String(title|| (kind==='daily_news_email'?'עדכון חדשות יומי':'תזכורת'),).slice(0,150),notes:PREFIX+JSON.stringify(meta),due:when.toISOString() }),signal:AbortSignal.timeout(20000)});
     const j=await r.json().catch(()=>({}));
@@ -93,10 +98,17 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
         m.status='running'; m.startedAt=new Date().toISOString(); m.attempts=(m.attempts||0)+1;
         await save(t,m);
         try {
-          const body=m.kind==='daily_news_email' ? await fetchNews(m.query) : ('תזכורת שביקשת: '+t.title);
-          await sendMail(m.email, m.kind==='daily_news_email'?'עדכון חדשות יומי':'תזכורת', body);
-          if(m.kind==='daily_news_email') { m.status='pending'; m.dueAt=new Date(now+86400000).toISOString(); m.attempts=0; m.startedAt=''; }
-          else m.status='completed';
+          if (m.kind === 'phone_call') {
+            if (typeof sendPhoneCall !== 'function') throw new Error('Phone calling is not configured');
+            const result = await sendPhoneCall(m.phone, m.message);
+            m.campaignId = result.campaignId || '';
+            m.status = 'completed';
+          } else {
+            const body=m.kind==='daily_news_email' ? await fetchNews(m.query) : ('תזכורת שביקשת: '+t.title);
+            await sendMail(m.email, m.kind==='daily_news_email'?'עדכון חדשות יומי':'תזכורת', body);
+            if(m.kind==='daily_news_email') { m.status='pending'; m.dueAt=new Date(now+86400000).toISOString(); m.attempts=0; m.startedAt=''; }
+            else m.status='completed';
+          }
           await save(t,m);
         } catch(e) {
           m.status=m.attempts>=3?'failed':'pending'; m.startedAt='';
