@@ -4036,28 +4036,54 @@ async function scanRaw() {
   }
 }
 if (SD) { setTimeout(scanRaw, 20000).unref(); setInterval(scanRaw, 600000).unref(); }
-// the waiting music of the line: every audio file in assets/hold (HOLD_DIR), in the order of the file names, and assets/hold.mp3 (HOLD_FILE).
-// the id of a song is its number in that order plus a hash of the file, so after a restart only missing pieces are uploaded
+// Shared waiting music: put audio files in assets/hold/ in the GitHub repository.
+// Files are read in alphabetical filename order, converted to short phone-ready pieces,
+// and uploaded to the shared songs folder in Yemot when the server starts.
+// assets/hold.mp3 is still accepted as a legacy single-file fallback.
 const HOLD_FILE = process.env.HOLD_FILE || path.join(__dirname, 'assets', 'hold.mp3');
 const HOLD_DIR = process.env.HOLD_DIR || path.join(__dirname, 'assets', 'hold');
+const HOLD_AUDIO_EXT = /\.(?:mp3|wav|m4a|ogg|aac)$/i;
 function holdSources() {
-  const list = fs.existsSync(HOLD_DIR) ? fs.readdirSync(HOLD_DIR).filter(f => /\.(mp3|wav|m4a|ogg|aac)$/i.test(f)).sort().map(f => path.join(HOLD_DIR, f)) : [];
-  if (fs.existsSync(HOLD_FILE)) list.push(HOLD_FILE);
+  const list = [];
+  if (fs.existsSync(HOLD_DIR)) {
+    list.push(...fs.readdirSync(HOLD_DIR, { withFileTypes: true })
+      .filter(entry => entry.isFile() && HOLD_AUDIO_EXT.test(entry.name))
+      .sort((a, b) => a.name.localeCompare(b.name, 'en'))
+      .map(entry => path.join(HOLD_DIR, entry.name)));
+  }
+  if (fs.existsSync(HOLD_FILE) && fs.statSync(HOLD_FILE).isFile()) list.push(HOLD_FILE);
   return list.slice(0, 99);
 }
 async function uploadHoldMusic() {
+  if (!SD || !RAW_TOKEN) return;
   const files = holdSources();
+  if (!files.length) {
+    console.log('[המתנה] לא נמצאו קובצי שמע בתיקייה assets/hold/; לא תושמע מוזיקה בזמן ההמתנה.');
+    return;
+  }
+  if (!FFMPEG) {
+    console.error('[המתנה] לא ניתן להכין את קובצי השמע: ffmpeg אינו זמין בשרת.');
+    return;
+  }
+
+  let tracks = new Map();
+  try { tracks = (await songList(Date.now() + 10000)).tracks; }
+  catch (e) {
+    if (!e.quiet) console.error('[המתנה] לא ניתן לקרוא את תיקיית השירים בימות:', String(e.message).slice(0, 180));
+  }
+
+  console.log('[המתנה] נמצאו ' + files.length + ' קובצי שמע. מתחיל להכין אותם לשלוחת השירים ' + SD + '.');
   for (let i = 0; i < files.length; i++) {
     const name = path.basename(files[i]);
     try {
       const buf = fs.readFileSync(files[i]);
       const id = String(i + 1).padStart(2, '0') + crypto.createHash('sha1').update(buf).digest('hex').slice(0, 4);
-      let tracks = new Map();
-      try { tracks = (await songList(Date.now() + 10000)).tracks; } catch (e) { /* folder not created yet */ }
       const t = tracks.get('s' + id);
       const r = await ingestSong(buf, '', id, t && t.parts);
-      console.log('hold music ready:', name, r.parts, 'pieces');
-    } catch (e) { console.error('hold music upload failed:', name, String(e.message).slice(0, 150)); }
+      console.log('[המתנה] קובץ מוכן:', name, '(' + r.parts + ' חלקים).');
+    } catch (e) {
+      console.error('[המתנה] העלאת הקובץ נכשלה:', name, String(e.message).slice(0, 180));
+    }
   }
 }
 if (SD && RAW_TOKEN) setTimeout(uploadHoldMusic, 8000).unref();
