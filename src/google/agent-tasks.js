@@ -69,10 +69,10 @@ async function createTask(args, core) {
   if (!title) return { error: 'missing title' };
   const email = String(args.email || '').trim();
   if (kind !== 'phone_call' && email && !validEmail(email)) return { error: 'email is invalid' };
-  const phone = String(args.phone || '').replace(/[\\s()-]/g, '');
-  const message = String(args.message || '').replace(/\\s+/g, ' ').trim().slice(0, 1200);
+  const phone = String(args.phone || '').replace(/[\s()-]/g, '');
+  const message = String(args.message || '').replace(/\s+/g, ' ').trim().slice(0, 1200);
   if (kind === 'phone_call') {
-    if (!/^0[2-9]\\d{7,8}$/.test(phone)) return { error: 'phone_call requires an Israeli local-format phone number, for example 0501234567' };
+    if (!/^0[2-9]\d{7,8}$/.test(phone)) return { error: 'phone_call requires an Israeli local-format phone number, for example 0501234567' };
     if (!message) return { error: 'phone_call requires the exact message to read aloud' };
     if (args.confirmed_by_user !== true) return { error: 'Ask the caller to confirm the exact phone number and message first; create the call only after an explicit yes.' };
     if (!RAW_TOKEN) return { error: 'Yemot credentials are not configured for outbound calls' };
