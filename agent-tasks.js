@@ -16,7 +16,7 @@ function parseTask(t) {
 function clean(t) {
   const x = parseTask(t);
   if (!x) return null;
-  return { id: t.id, title: t.title, kind: x.kind, dueAt: x.dueAt, status: x.status, email: x.email || '', phone: x.phone || '', campaignId: x.campaignId || '', lastError: x.lastError || '', delivery: x.delivery || null };
+  return { id: t.id, title: t.title, kind: x.kind, dueAt: x.dueAt, status: x.status, email: x.email || '', phone: x.phone || '', campaignId: x.campaignId || '', lastError: x.lastError || '', delivery: x.delivery || null, finishedAt: x.finishedAt || '' };
 }
 module.exports = function createAgentTasks({ getToken, getScopes, getEmail, newsRss, pollMs, sendPhoneCall, getCampaignStatus }) {
   let timer = null, busy = false, started = false;
@@ -28,8 +28,16 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
     return j;
   }
   async function listRaw() {
-    const j = await request('/users/@me/lists/@default/tasks?showCompleted=true&maxResults=100');
-    return j.items || [];
+    const all = []; let pageToken = '';
+    for (let page = 0; page < 5; page++) {
+      const q = new URLSearchParams({ showCompleted: 'true', maxResults: '100' });
+      if (pageToken) q.set('pageToken', pageToken);
+      const j = await request('/users/@me/lists/@default/tasks?' + q.toString());
+      all.push(...(j.items || []));
+      pageToken = j.nextPageToken || '';
+      if (!pageToken) break;
+    }
+    return all;
   }
   async function save(t, meta) {
     const notes = PREFIX + JSON.stringify(meta);
@@ -97,7 +105,15 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
       const now=Date.now(), tasks=await listRaw();
       for(const task of tasks) {
         const m=parseTask(task);
-        if(!m || !['pending','running','submitted'].includes(m.status)) continue;
+        if(!m || !['pending','running','submitting','submitted'].includes(m.status)) continue;
+        if (m.status === 'submitting') {
+          if (m.startedAt && now-Date.parse(m.startedAt) >= 5*60*1000) {
+            m.status = 'needs_review';
+            m.lastError = 'The service restarted during call submission; check Yemot before retrying to avoid a duplicate call.';
+            await save(task,m);
+          }
+          continue;
+        }
         if (m.status === 'submitted') {
           if (!m.campaignId || typeof getCampaignStatus !== 'function') {
             m.status = 'needs_review';
@@ -132,7 +148,8 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
         }
         if (new Date(m.dueAt).getTime()>now) continue;
         if(m.status==='running' && m.startedAt && now-Date.parse(m.startedAt)<5*60*1000) continue;
-        m.status='running'; m.startedAt=new Date().toISOString(); m.attempts=(m.attempts||0)+1;
+        m.status = m.kind === 'phone_call' ? 'submitting' : 'running';
+        m.startedAt=new Date().toISOString(); m.attempts=(m.attempts||0)+1;
         await save(task,m);
         try {
           if (m.kind === 'phone_call') {
