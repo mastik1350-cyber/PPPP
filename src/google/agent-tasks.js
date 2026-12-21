@@ -3,6 +3,8 @@
 'use strict';
 
 const { GMAIL_API, needScope } = require('./core');
+const { RAW_TOKEN, YM } = require('../core/config');
+const { TOKEN, http } = require('../yemot/client');
 const TASKS_API = process.env.TASKS_API_URL || 'https://tasks.googleapis.com/tasks/v1/';
 const TASK_LIST = '@default';
 const PREFIX = 'KAV_AI_AGENT_TASK_V1:';
@@ -53,21 +55,32 @@ async function saveTask(core, taskId, meta, status) {
 async function createTask(args, core) {
   const missing = needScope('משימות רקע', ['tasks']);
   if (missing) return missing;
-  const mailPermission = needScope('שליחת התראות במייל', ['gmail.send', 'mail.google.com']);
-  if (mailPermission) return mailPermission;
   const kind = String(args.kind || '').trim();
-  if (!['reminder', 'daily_news'].includes(kind)) return { error: 'kind must be reminder or daily_news' };
+  if (!['reminder', 'daily_news', 'phone_call'].includes(kind))
+    return { error: 'kind must be reminder, daily_news or phone_call' };
+  if (kind !== 'phone_call') {
+    const mailPermission = needScope('שליחת התראות במייל', ['gmail.send', 'mail.google.com']);
+    if (mailPermission) return mailPermission;
+  }
   const runAtDate = new Date(args.run_at);
   if (!Number.isFinite(runAtDate.getTime()) || runAtDate.getTime() < Date.now() + 15000)
     return { error: 'run_at must be a future date/time (ISO 8601)' };
   const title = String(args.title || (kind === 'daily_news' ? 'סיכום חדשות יומי' : '')).replace(/[\r\n]+/g, ' ').trim().slice(0, 180);
   if (!title) return { error: 'missing title' };
   const email = String(args.email || '').trim();
-  if (email && !validEmail(email)) return { error: 'email is invalid' };
+  if (kind !== 'phone_call' && email && !validEmail(email)) return { error: 'email is invalid' };
+  const phone = String(args.phone || '').replace(/[\\s()-]/g, '');
+  const message = String(args.message || '').replace(/\\s+/g, ' ').trim().slice(0, 1200);
+  if (kind === 'phone_call') {
+    if (!/^0[2-9]\\d{7,8}$/.test(phone)) return { error: 'phone_call requires an Israeli local-format phone number, for example 0501234567' };
+    if (!message) return { error: 'phone_call requires the exact message to read aloud' };
+    if (args.confirmed_by_user !== true) return { error: 'Ask the caller to confirm the exact phone number and message first; create the call only after an explicit yes.' };
+    if (!RAW_TOKEN) return { error: 'Yemot credentials are not configured for outbound calls' };
+  }
   const meta = {
     id: makeId(), kind, title, notes: String(args.notes || '').slice(0, 1000),
     runAt: runAtDate.toISOString(), repeat: kind === 'daily_news' ? 'daily' : 'once',
-    email, status: 'scheduled', attempts: 0, createdAt: new Date().toISOString()
+    email, phone, message, status: 'scheduled', attempts: 0, createdAt: new Date().toISOString()
   };
   const body = { title: '[Kav AI] ' + title, notes: taskNotes(meta), due: dueDate(meta.runAt), status: 'needsAction' };
   const result = await core.gJsonReq(
@@ -96,10 +109,44 @@ async function cancelTask(id, core) {
   const found = entries.find(x => x.task.id === String(id) || x.meta.id === String(id));
   if (!found || ['cancelled', 'completed', 'failed'].includes(found.meta.status))
     return { error: 'task not found or is no longer active' };
+  if (found.meta.kind === 'phone_call' && ['submitting', 'submitted', 'needs_review'].includes(found.meta.status))
+    return { error: 'the call may already have been submitted to Yemot; check the campaign status before treating it as cancelled' };
   found.meta.status = 'cancelled';
   found.meta.updatedAt = new Date().toISOString();
   await saveTask(core, found.task.id, found.meta, 'completed');
   return { cancelled: true, id: found.task.id, title: found.meta.title };
+}
+async function submitPhoneCall(phone, message) {
+  const normalized = String(phone || '').replace(/[\\s()-]/g, '');
+  if (!/^0[2-9]\\d{7,8}$/.test(normalized)) throw new Error('Use an Israeli phone number in local format, for example 0501234567');
+  const text = String(message || '').replace(/\\s+/g, ' ').trim().slice(0, 1200);
+  if (!text) throw new Error('Phone call message is empty');
+  if (!RAW_TOKEN) throw new Error('Yemot credentials are not configured');
+  const params = new URLSearchParams();
+  params.set('token', String(TOKEN));
+  params.set('ttsMode', '1');
+  params.set('phones', JSON.stringify({ [normalized]: { text } }));
+  const response = await http(YM + 'RunCampaign?' + params.toString(), { method: 'GET' }, 30000);
+  const raw = await response.text();
+  let result = {};
+  try { result = JSON.parse(raw); } catch {}
+  if (!response.ok || (result.responseStatus && result.responseStatus !== 'OK')) {
+    throw new Error('Yemot RunCampaign failed: ' + (result.message || result.responseMessage || raw).slice(0, 220));
+  }
+  if (!result.campaignId) throw new Error('Yemot did not return a campaignId');
+  return { campaignId: result.campaignId, phone: normalized };
+}
+async function getCampaignStatus(campaignId) {
+  if (!RAW_TOKEN) throw new Error('Yemot credentials are not configured');
+  const params = new URLSearchParams({ token: String(TOKEN), campaignId: String(campaignId), entries: 'all' });
+  const response = await http(YM + 'GetCampaignStatus?' + params.toString(), { method: 'GET' }, 20000);
+  const raw = await response.text();
+  let result = {};
+  try { result = JSON.parse(raw); } catch {}
+  if (!response.ok || (result.responseStatus && result.responseStatus !== 'OK')) {
+    throw new Error('Yemot GetCampaignStatus failed: ' + (result.message || result.responseMessage || raw).slice(0, 220));
+  }
+  return result;
 }
 async function sendEmail(core, to, subject, body) {
   if (!to) {
@@ -170,42 +217,107 @@ async function tick(deps) {
     const now = Date.now();
     for (const entry of entries) {
       const { task, meta } = entry;
-      if (meta.status === 'running' && Date.now() - new Date(meta.startedAt || 0).getTime() > 5 * 60000) {
+      if (meta.status === 'submitting') {
+        if (meta.startedAt && now - new Date(meta.startedAt).getTime() >= 5 * 60000) {
+          meta.status = 'needs_review';
+          meta.lastError = 'The service restarted during call submission. Check Yemot campaign history before retrying to avoid a duplicate call.';
+          await saveTask(deps.core, task.id, meta);
+        }
+        continue;
+      }
+      if (meta.status === 'submitted') {
+        const checkStatus = deps.getCampaignStatus || getCampaignStatus;
+        if (!meta.campaignId || typeof checkStatus !== 'function') {
+          meta.status = 'needs_review';
+          meta.lastError = 'The call was submitted but campaign status tracking is unavailable.';
+          await saveTask(deps.core, task.id, meta);
+          continue;
+        }
+        try {
+          const status = await checkStatus(meta.campaignId);
+          const campaign = status.campaign || status;
+          const pending = Number(campaign.pendingEntries || 0) + Number(campaign.activeEntries || 0) + Number(campaign.bridgedEntries || 0);
+          const failed = Number(campaign.failedEntries || 0);
+          const done = Number(campaign.doneEntries || 0);
+          if (pending > 0 || String(campaign.campaignStatus || '').toUpperCase() === 'RUNNING') {
+            meta.lastCheckedAt = new Date().toISOString();
+          } else if (failed > 0 && done === 0) {
+            meta.status = 'failed';
+            meta.lastError = 'Yemot reports failed recipients: ' + failed;
+            meta.finishedAt = new Date().toISOString();
+          } else {
+            meta.status = 'completed';
+            meta.finishedAt = new Date().toISOString();
+            meta.delivery = { done, failed };
+          }
+          await saveTask(deps.core, task.id, meta, meta.status === 'completed' || meta.status === 'failed' ? 'completed' : undefined);
+        } catch (e) {
+          meta.lastError = String(e.message || e).slice(0, 240);
+          meta.lastCheckedAt = new Date().toISOString();
+          await saveTask(deps.core, task.id, meta).catch(() => {});
+        }
+        continue;
+      }
+      if (meta.status === 'running' && now - new Date(meta.startedAt || 0).getTime() > 5 * 60000) {
         meta.status = 'scheduled';
-        meta.runAt = new Date(Date.now() + 10000).toISOString();
+        meta.runAt = new Date(now + 10000).toISOString();
         await saveTask(deps.core, task.id, meta);
       }
       if (meta.status !== 'scheduled' || new Date(meta.runAt).getTime() > now) continue;
-      meta.status = 'running';
+
+      meta.status = meta.kind === 'phone_call' ? 'submitting' : 'running';
       meta.startedAt = new Date().toISOString();
       await saveTask(deps.core, task.id, meta);
       try {
-        meta.lastResult = await execute(meta, deps);
-        meta.attempts = 0;
-        delete meta.lastError;
-        if (meta.repeat === 'daily') {
-          const next = new Date(meta.runAt);
-          do { next.setUTCDate(next.getUTCDate() + 1); } while (next.getTime() <= Date.now());
-          meta.runAt = next.toISOString();
-          meta.status = 'scheduled';
-          await saveTask(deps.core, task.id, meta);
+        if (meta.kind === 'phone_call') {
+          const sendCall = deps.sendPhoneCall || submitPhoneCall;
+          const result = await sendCall(meta.phone, meta.message);
+          if (!result || !result.campaignId) {
+            meta.status = 'needs_review';
+            meta.lastError = 'Yemot response did not include a campaign ID; automatic retry was suppressed to avoid duplicate calls.';
+          } else {
+            meta.campaignId = result.campaignId;
+            meta.status = 'submitted';
+            meta.submittedAt = new Date().toISOString();
+          }
         } else {
-          meta.status = 'completed';
-          await saveTask(deps.core, task.id, meta, 'completed');
+          meta.lastResult = await execute(meta, deps);
+          meta.attempts = 0;
+          delete meta.lastError;
+          if (meta.repeat === 'daily') {
+            const next = new Date(meta.runAt);
+            do { next.setUTCDate(next.getUTCDate() + 1); } while (next.getTime() <= Date.now());
+            meta.runAt = next.toISOString();
+            meta.status = 'scheduled';
+            meta.startedAt = '';
+          } else {
+            meta.status = 'completed';
+            meta.finishedAt = new Date().toISOString();
+          }
         }
-        console.log('[agent-tasks] completed', task.id, meta.kind);
+        await saveTask(deps.core, task.id, meta, meta.status === 'completed' ? 'completed' : undefined);
       } catch (e) {
-        meta.attempts = (meta.attempts || 0) + 1;
         meta.lastError = String(e.message || e).slice(0, 240);
-        if (meta.attempts >= MAX_ATTEMPTS) {
-          meta.status = 'failed';
-          await saveTask(deps.core, task.id, meta, 'completed');
+        if (meta.kind === 'phone_call') {
+          // A timeout can happen after Yemot accepted the campaign. Never retry an ambiguous call automatically.
+          meta.status = 'needs_review';
+          meta.startedAt = '';
         } else {
-          meta.status = 'scheduled';
-          meta.runAt = new Date(Date.now() + 5 * 60000).toISOString();
-          await saveTask(deps.core, task.id, meta);
+          meta.attempts = (meta.attempts || 0) + 1;
+          if (meta.attempts >= MAX_ATTEMPTS) {
+            meta.status = 'failed';
+            await saveTask(deps.core, task.id, meta, 'completed');
+          } else {
+            meta.status = 'scheduled';
+            meta.runAt = new Date(Date.now() + 5 * 60000).toISOString();
+            meta.startedAt = '';
+            await saveTask(deps.core, task.id, meta);
+          }
+          console.error('[agent-tasks] failed', task.id, meta.lastError);
+          continue;
         }
-        console.error('[agent-tasks] failed', task.id, meta.lastError);
+        await saveTask(deps.core, task.id, meta);
+        console.error('[agent-tasks] call needs review:', task.id, meta.lastError);
       }
     }
   } catch (e) {
@@ -221,4 +333,4 @@ function start(deps) {
   timer = setInterval(() => tick(deps), POLL_MS);
   if (timer.unref) timer.unref();
 }
-module.exports = { cancelTask, createTask, listTasks, start };
+module.exports = { cancelTask, createTask, listTasks, start, tick };
