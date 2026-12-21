@@ -4,7 +4,6 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 process.env.YEMOT_TOKEN = process.env.YEMOT_TOKEN || 'test-yemot-session-token';
-process.env.YEMOT_TOKEN = process.env.YEMOT_TOKEN || 'test-yemot-session-token';
 const tasks = require('../src/google/agent-tasks');
 const remote = [];
 const core = {
