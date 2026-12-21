@@ -54,7 +54,7 @@ function createTask(args) {
   if (!['reminder', 'daily_news'].includes(kind)) return { error: 'kind must be reminder or daily_news' };
   const runAt = isoDate(args.run_at);
   if (!runAt || new Date(runAt).getTime() < Date.now() + 15000) return { error: 'run_at must be a future date/time (ISO 8601)' };
-  const title = String(args.title || (kind === 'daily_news' ? 'סיכום חדשות יומי' : '')).trim().slice(0, 180);
+  const title = String(args.title || (kind === 'daily_news' ? 'סיכום חדשות יומי' : '')).replace(/[\\r\\n]+/g, ' ').trim().slice(0, 180);
   if (!title) return { error: 'missing title' };
   const email = String(args.email || '').trim();
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: 'email is invalid' };
