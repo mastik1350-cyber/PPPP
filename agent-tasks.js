@@ -104,7 +104,10 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
     const xml=await r.text();
     const items=[...xml.matchAll(/<item>[\s\S]*?<title>([\s\S]*?)<\/title>[\s\S]*?<link>([\s\S]*?)<\/link>[\s\S]*?<\/item>/gi)].slice(0,12);
     const decode=s=>String(s||'').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&apos;/g,"'");
-    return items.map((m,i)=>(i+1)+'. '+decode(m[1])+'\n'+decode(m[2])).join('\n\n') || 'לא נמצאו כותרות בעדכון.';
+    const parsed = items.map(m => ({ title: decode(m[1]), link: decode(m[2]) }));
+    const terms = String(query || '').toLocaleLowerCase('he').split(/\\s+/).filter(Boolean);
+    const filtered = terms.length ? parsed.filter(item => terms.every(term => item.title.toLocaleLowerCase('he').includes(term))) : parsed;
+    return filtered.map((m,i)=>(i+1)+'. '+m.title+'\\n'+m.link).join('\\n\\n') || (terms.length ? 'לא נמצאו כותרות התואמות לנושא שביקשת.' : 'לא נמצאו כותרות בעדכון.');
   }
   async function tick() {
     if(busy) return; busy=true;
