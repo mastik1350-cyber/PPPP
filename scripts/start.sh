@@ -87,7 +87,7 @@ if [ "$PAIRED" -eq 1 ]; then
   nohup sudo -u crd -H env \
     HOME="$CRD_HOME" DISPLAY= \
     XDG_SESSION_CLASS=user XDG_SESSION_TYPE=x11 \
-    CHROME_REMOTE_DESKTOP_DEFAULT_DESKTOP_SIZES=800x500 \
+    CHROME_REMOTE_DESKTOP_DEFAULT_DESKTOP_SIZES=1024x600 \
     "$CRD_SESSION_BIN" --start --child-process --new-session --foreground \
     >/tmp/crd-host.log 2>&1 </dev/null &
   n=0
