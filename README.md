@@ -123,7 +123,6 @@ api_link=https://<כתובת-השרת-שלכם>.onrender.com/yemot
 
 | נושא | קישור |
 |---|---|
-| התקנה מלאה, שלב אחר שלב | [המדריך האינטראקטיבי למתחילים](https://github.com/mastik1350-cyber/PPPP/blob/main/docs/%E2%95%AB%D7%A1%E2%95%AB%D7%A5%E2%95%AB%C3%A1%E2%95%AB%D7%A9%E2%95%AB%C2%A5-%E2%95%AB%D7%A8%E2%95%AB%C2%A3%E2%95%AB%C3%B1%E2%95%AB%D7%A5%E2%95%AB%C6%92-%E2%95%AB%D7%A7%E2%95%AB%C2%A2%E2%95%AB%C2%A5.html) |
 | Chrome, חיבור מרחוק ועוגיות | [docs/browser.md](docs/browser.md) |
 | משתני סביבה ומפתחות | [docs/environment.md](docs/environment.md) |
 | מבנה הפרויקט והקוד | [docs/architecture.md](docs/architecture.md) |
