@@ -142,28 +142,34 @@ function API(id,t){return L(GC+'apis/library/'+id+'.googleapis.com',t)}
 var P=[
 function(){return pg('📞🤖','בואו נבנה טלפון חכם!','מדריך שלב־אחר־שלב להקמת הקו, חיבור Google, Chrome Desktop, שמירת הפרופיל ומשימות שממשיכות אחרי השיחה. אין צורך לדעת לתכנת; מבצעים לפי ההוראות.','<p class="flow">📱 הטלפון ⬅ ימות ⬅ ☁️ Render ⬅ 🤖 Gemini ⬅ 🔊 תשובה בקול</p><details class="gl"><summary class="sm" style="cursor:pointer">מה זה כל הדברים האלה?</summary><div><b>Gemini:</b> שירות הבינה המלאכותית שמנסח תשובות.</div><div><b>GitHub:</b> אתר שבו שומרים את קובצי הפרויקט.</div><div><b>Repository / מאגר:</b> תיקיית הפרויקט האישית ב-GitHub.</div><div><b>Render:</b> שירות שמריץ את התוכנה בשרת באינטרנט.</div><div><b>Docker:</b> דרך לארוז ולהפעיל את התוכנה; בפרויקט הזה משתמשים בקובץ Dockerfile.</div><div><b>Environment:</b> מסך ב-Render שבו מכניסים מפתחות וסיסמאות באופן פרטי.</div><div><b>Deploy:</b> בנייה או הפעלה של גרסת התוכנה בשרת.</div><div><b>API key:</b> מפתח שמאפשר לתוכנה להשתמש בשירות.</div><div><b>OAuth:</b> דרך לאשר לתוכנה גישה לשירותי Google.</div><div><b>Refresh token:</b> מפתח שמאפשר לשרת לחדש גישה ל-Google.</div><div><b>GitHub Actions:</b> פעולות אוטומטיות שרצות מתוך המאגר.</div><div><b>שלוחה:</b> מספר בתפריט של הקו הטלפוני.</div></details><p style="text-align:center"><b>מה צריך להכין?</b></p><div class="tipline">מחשב עם Chrome או Edge, חיבור לאינטרנט, חשבון ימות המשיח, חשבון Google, חשבון GitHub, חשבון Render וקובץ הפרויקט ZIP.</div>'+OL([L(YM,'ימות המשיח'),L(AIS,'Google AI Studio'),L('https://github.com/signup','GitHub'),L('https://dashboard.render.com/register','Render')])+'<p class="sm" style="text-align:center">קובץ הפרויקט: <b>קו-AI-קוד-מעודכן.zip</b>.</p><div class="warn">חלק מהשירותים עשויים לדרוש תשלום או יתרה לפי השימוש. במסלול Render Free השירות עלול להירדם כשאין פעילות, ולכן לא מובטחת זמינות מיידית או הפעלה מדויקת של משימות בזמן.</div><p class="sm">המדריך שומר את ההתקדמות, אך אינו שומר את המפתחות שהקלדתם. אל תסגרו ואל תרעננו את הדף לפני שהעתקתם אותם ל-Render.</p>')},
 
-function(){return pg('🔑','מפתחות וסיסמאות','מעתיקים ומדביקים. הכול נשאר רק בדף הזה.',
-'<p><b>מפתח ראשון של Gemini</b></p>'+OL(['לוחצים: '+L(AIS,'AI Studio')+' ומתחברים','לוחצים <b>Create API key</b>, מעתיקים ומדביקים:'])+field('k1','','AIza...')+
+function(){return pg('🔑','מפתחות וסיסמאות','כאן אוספים את המפתחות שיחברו בין השירותים. מזינים אותם רק בשדות המיועדים להם.',
+'<p><b>מפתח ראשון של Gemini</b></p>'+OL(['פותחים '+L(AIS,'Google AI Studio')+' ומתחברים לחשבון Google.','לוחצים <b>Create API key</b>. אם מבקשים, בוחרים פרויקט. מעתיקים את המפתח ומדביקים בשדה שמתחת:'])+field('k1','','AIza...')+
 '<p style="margin-top:16px"><b>מפתח שני</b> (לוחצים שוב Create API key)</p>'+field('k2','','AIza...')+
-'<p style="margin-top:16px"><b>ימות המשיח</b></p>'+field('sys','מספר המערכת','0771234567')+field('pw','הסיסמה','הסיסמה של ימות','password')+
-'<details style="margin-top:16px"><summary class="sm" style="cursor:pointer">חיפוש באינטרנט (לא חובה)</summary><p class="sm">'+L('https://console.groq.com/keys','Groq')+' ← Create API Key (מתחיל ב-gsk_)</p>'+field('gq','','gsk_...')+'</details>'+SECRET)},
+'<p style="margin-top:16px"><b>פרטי מערכת ימות המשיח</b></p><p class="sm">מזינים את מספר המערכת ואת הסיסמה שבהם אתם משתמשים כדי להיכנס לניהול המערכת.</p>'+field('sys','מספר המערכת','0771234567')+field('pw','סיסמת המערכת','הסיסמה של ימות','password')+
+'<details style="margin-top:16px"><summary class="sm" style="cursor:pointer">חיפוש באינטרנט (לא חובה)</summary><p class="sm">'+L('https://console.groq.com/keys','Groq')+' ← Create API Key (מתחיל ב-gsk_)</p>'+field('gq','','gsk_...')+'</details><div class="warn">הערכים שמקלידים כאן אינם נשמרים כשסוגרים או מרעננים את הדף. לאחר שתעתיקו אותם ל-Render בשלב 5, אפשר להמשיך. אל תשלחו את המפתחות לאדם אחר.</div>'+SECRET)},
 
 function(){return pg('🐙','מעלים ל-GitHub','GitHub הוא ארון קבצים. השרת לוקח משם את הקבצים.',
 OL(['פותחים את <b>קו-AI-קוד-מעודכן.zip</b> ואז Extract All, ונכנסים לתיקייה <b>kav-ai</b>',
 'פותחים '+L('https://github.com/new','Repository חדש')+SHOTS([['gh_menu','או: + בפינה ואז New repository.']]),
 'שם: <b>my-kav-ai</b> (באנגלית!) ואז <b>Create repository</b>'+SHOTS([['gh_name','כותבים את השם.'],['gh_name_err','בעברית לא מתקבל.'],['gh_create','הכפתור הירוק בתחתית.']]),
 'לוחצים <b>uploading an existing file</b>'+SHOTS([['gh_empty','הקישור הכחול בתיבה.']]),
-'בוחרים <b>את כל הקבצים שבתוך התיקייה</b> (Ctrl+A) וגוררים. ואז <b>Commit changes</b>'+SHOTS([['gh_upload','גוררים לאזור הגדול ואז Commit changes.']]),
-'מעתיקים את כתובת המאגר שנוצר (מתחילה ב-https://github.com/) ומדביקים כאן: '+field('repoUrl','קישור למאגר GitHub האישי שלכם','https://github.com/your-name/my-kav-ai')+'<div class="warn" id="repoWarn" style="display:none">הכתובת אינה תקינה. העתיקו את כתובת המאגר המלאה משורת הכתובת בדפדפן.</div><div class="warn">לא לוחצים Fork ולא משתמשים במאגר של מי שסיפק לכם את הקבצים. כל אחד יוצר Repository חדש משלו ומעלה אליו את כל הקבצים שקיבל.</div><p class="sm">מכאן והלאה המדריך יקשר רק למאגר האישי שלכם, שאליו העליתם את הקבצים שקיבלתם.</p>'])+
+'לפני בחירת הקבצים: בסייר הקבצים של Windows פותחים <b>תצוגה ← הצג ← פריטים מוסתרים</b> כדי שגם התיקייה <b>.github</b> תופיע. מסמנים את כל הקבצים והתיקיות שבתוך kav-ai (Ctrl+A) וגוררים לחלון GitHub. אחר כך לוחצים <b>Commit changes</b>.'+SHOTS([['gh_upload','גוררים לאזור הגדול ואז Commit changes.']]),
+'ממתינים לסיום ההעלאה. בודקים שבמאגר מופיעים <b>server.js</b>, <b>Dockerfile</b>, <b>package.json</b>, התיקייה <b>scripts</b> וגם <b>.github/workflows</b>. אם .github לא מופיעה, חוזרים להעלאה ומוודאים שהצגתם פריטים מוסתרים.'+'<p>כעת מעתיקים את כתובת המאגר משורת הכתובת (מתחילה ב-https://github.com/) ומדביקים כאן:</p>'+field('repoUrl','קישור למאגר GitHub האישי שלכם','https://github.com/your-name/my-kav-ai')+'<div class="warn" id="repoWarn" style="display:none">הכתובת אינה תקינה. העתיקו את כתובת המאגר המלאה משורת הכתובת בדפדפן.</div><div class="warn">לא לוחצים Fork ולא משתמשים במאגר של מי שסיפק לכם את הקבצים. כל אחד יוצר Repository חדש משלו ומעלה אליו את כל הקבצים שקיבל.</div><p class="sm">מכאן והלאה המדריך יקשר רק למאגר האישי שלכם, שאליו העליתם את הקבצים שקיבלתם.</p>'])+
 OK('רואים ברשימה את server.js ו-package.json.'))},
 
-function(){return pg('☁️','יוצרים שירות ב-Render','Render מריץ את השרת כל היום.',
-OL(['נכנסים '+L(RD,'Render')+' עם כפתור <b>GitHub</b>'+SHOTS([['rd_login','לוחצים GitHub.']]),
-'<b>New</b> ← <b>Web Service</b>, ובוחרים את my-kav-ai'+SHOTS([['rd_new','New ואז Web Service.'],['rd_repo','בוחרים את הארון שלכם.']]),
-'Name: <b>my-kav-ai</b>. Language: <b>Node</b>. אם מבקשים, מדביקים:'+code('npm install')+code('node server.js')+SHOTS([['rd_service_cfg','שם ו-Node.']]),
-'בקטע Compute משאירים <b>Free</b>'+SHOTS([['rd_plan','שורת Free.']])])+
-'<p class="sm">עוד לא לוחצים Deploy. קודם הפתקים, בשלב הבא.</p>')},
-
+function(){return pg('☁️','יוצרים את השרת ב-Render','Render הוא המקום שבו התוכנה פועלת באינטרנט. בפרויקט הזה צריך ליצור שירות Web Service מסוג Docker.',
+'<p class="tipline"><b>שימו לב:</b> בוחרים Web Service רגיל ולא Blueprint. קובץ render.yaml שבמאגר מכיל הגדרה של חבילה בתשלום ודיסק קבוע. ההוראות כאן מיועדות להקמה ידנית במסלול Free.</p>'+
+OL([
+'נכנסים '+L(RD,'לוח Render')+' ומתחברים. אם מופיע מסך הרשאות GitHub, מאשרים ל-Render גישה למאגר האישי שיצרתם.',
+'לוחצים <b>New</b> ואז <b>Web Service</b>. לא בוחרים <b>Blueprint</b> או <b>New Blueprint Instance</b>.',
+'בוחרים את המאגר האישי <b>my-kav-ai</b> שחיברתם בשלב הקודם ולוחצים <b>Connect</b>.',
+'בשדה Runtime בוחרים <b>Docker</b>. אם Render מזהה את Dockerfile ובוחר Docker בעצמו, משאירים כך. נתיב הקובץ צריך להיות <b>./Dockerfile</b>.',
+'בשדה Branch בוחרים את הענף שבו נמצאים הקבצים שהעליתם (לרוב <b>main</b>).',
+'בשדה Name אפשר לכתוב <b>my-kav-ai</b>. באזור Instance Type בוחרים <b>Free</b>. לא מוסיפים Persistent Disk ולא משנים לחבילה בתשלום.',
+'לא ממלאים Build Command או Start Command: Dockerfile כבר מגדיר ל-Render איך לבנות ולהפעיל את התוכנה. לפני יצירת השירות בודקים שוב שמופיעים Docker ו-Free.'
+])+
+OK('השירות נוצר ומופיע בלוח Render. בשלב הבא מוסיפים לו את המפתחות לפני שמפעילים אותו.')+
+'<div class="warn">במסלול Free השירות עשוי להירדם אחרי זמן ללא פעילות. הפנייה הראשונה לאחר שינה יכולה להתעכב, ומשימות מתוזמנות אינן מובטחות בזמן מדויק.</div>')},
 function(){return pg('📝','פתקים והפעלה','כאן נותנים לשרת את המפתחות ומפעילים אותו.',
 OL(['גוללים ל-<b>Environment Variables</b> ולוחצים <b>Add from .env</b>','מדביקים את התיבה:'+code(envText(),'id="env"')+SHOTS([['rd_env','Add from .env ואז Deploy.']]),
 'לוחצים <b>Deploy web service</b> ומחכים ל-Your service is live',
