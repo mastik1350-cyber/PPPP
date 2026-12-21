@@ -53,6 +53,8 @@ async function saveTask(core, taskId, meta, status) {
 async function createTask(args, core) {
   const missing = needScope('משימות רקע', ['tasks']);
   if (missing) return missing;
+  const mailPermission = needScope('שליחת התראות במייל', ['gmail.send', 'mail.google.com']);
+  if (mailPermission) return mailPermission;
   const kind = String(args.kind || '').trim();
   if (!['reminder', 'daily_news'].includes(kind)) return { error: 'kind must be reminder or daily_news' };
   const runAtDate = new Date(args.run_at);
