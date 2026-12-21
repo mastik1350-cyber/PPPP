@@ -50,6 +50,8 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
     const from = getEmail();
     if (!to) to = from;
     if (!to) throw new Error('No destination email is available');
+    to = String(to).trim();
+    if (/[\\r\\n]/.test(to) || !/^[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+$/.test(to)) throw new Error('A valid destination email address is required');
     const raw = [
       'To: ' + to,
       'Subject: =?UTF-8?B?' + Buffer.from(subject).toString('base64') + '?=',
@@ -86,8 +88,12 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
   }
   async function list() { return (await listRaw()).map(clean).filter(Boolean); }
   async function cancel(id) {
+    const taskId = String(id || '').trim();
+    if (!taskId) throw new Error('Task ID is required');
+    const owned = (await listRaw()).find(t => t.id === taskId && parseTask(t));
+    if (!owned) throw new Error('Managed task not found');
     const token=await getToken();
-    const r=await fetch(TASKS+'/users/@me/lists/@default/tasks/'+encodeURIComponent(id),{method:'DELETE',headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(15000)});
+    const r=await fetch(TASKS+'/users/@me/lists/@default/tasks/'+encodeURIComponent(taskId),{method:'DELETE',headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(15000)});
     if(!r.ok && r.status!==204) throw new Error('Google Tasks delete '+r.status);
     return {ok:true};
   }
