@@ -348,11 +348,11 @@ async function personalCall(name, args, s, deadline) {
   try {
     switch (name) {
       case 'agent_task_create':
-        return agentTasks.createTask(args);
+        return await agentTasks.createTask(args, { gJson, gJsonReq });
       case 'agent_task_list':
-        return { tasks: agentTasks.listTasks() };
+        return { tasks: await agentTasks.listTasks({ gJson, gJsonReq }) };
       case 'agent_task_cancel':
-        return agentTasks.cancelTask(args.id);
+        return await agentTasks.cancelTask(args.id, { gJson, gJsonReq });
       case 'drive_search':
         return await driveSearchTool(s, args, deadline);
       case 'drive_read':
