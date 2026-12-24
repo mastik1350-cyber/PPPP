@@ -2030,7 +2030,7 @@ Object.assign(PERSONAL_STATUS, {
   gmail_attachment_play: 'מביא את הקובץ המצורף', drive_create: 'יוצר בדרייב', drive_rename: 'משנה שם', drive_move: 'מעביר בדרייב', drive_save_attachment: 'שומר בדרייב',
   confirm_action: 'מבצע'
 });
-const PERSONAL_HINT2 = ' כלים נוספים: gmail_modify לשינוי מייל מהרשימה (סימון כנקרא או כלא נקרא, ארכיון, כוכב, ספאם, תוויות, ובשדה thread=true לכל השרשור), gmail_labels להצגת התוויות, gmail_summarize לסיכום מייל, שרשור או המיילים האחרונים ברשימה, gmail_delete להעברת מייל לפח, mail_forward להעברת מייל לנמען (מכין טיוטה כמו mail_draft ונשלח רק באמצעות mail_send אחרי אישור), mail_save_draft לשמירת הטיוטה האחרונה בטיוטות של ג׳ימייל בלי לשלוח, gmail_attachment_play להשמעת קובץ שמע או וידאו שמצורף למייל, drive_create ליצירת תיקייה, מסמך, גיליון או קובץ טקסט, drive_rename לשינוי שם, drive_move להעברה לתיקייה, drive_delete להעברה לפח, drive_share לשיתוף עם כתובת מייל או איש קשר, drive_save_attachment לשמירת קובץ מצורף בדרייב. לחיפוש תיקיות הפעל drive_search עם kind=folder, ולחיפוש בתוך תיקייה העבר את מספרה בשדה parent. מחיקה ושיתוף הם פעולות רגישות: הכלי מחזיר confirmation_required. אמור למשתמש במשפט אחד מה יבוצע ושאל אם לאשר, והפעל את confirm_action רק בתשובה הבאה של המשתמש ורק אחרי שאמר במפורש כן או אישר. אם כלי מחזיר tell_user, אמור זאת למשתמש בקצרה.; יש לך גם agent_task_create ליצירת תזכורת במייל, עדכון חדשות חוזר או שיחת טלפון מתוזמנת דרך ימות המשיח; agent_task_list להצגת משימות ו-agent_task_cancel לביטול. בקש כתובת מייל וזמן מדויק עם אזור זמן למשימות מייל. לשיחת טלפון בקש מספר נמען, נוסח מדויק ומועד, והצג למשתמש את כל הפרטים לקבלת אישור מפורש לפני יצירת המשימה. אין להבטיח ביצוע מדויק בזמן כאשר השירות פועל בתוכנית Render Free.';
+const PERSONAL_HINT2 = ' כלים נוספים: gmail_modify לשינוי מייל מהרשימה (סימון כנקרא או כלא נקרא, ארכיון, כוכב, ספאם, תוויות, ובשדה thread=true לכל השרשור), gmail_labels להצגת התוויות, gmail_summarize לסיכום מייל, שרשור או המיילים האחרונים ברשימה, gmail_delete להעברת מייל לפח, mail_forward להעברת מייל לנמען (מכין טיוטה כמו mail_draft ונשלח רק באמצעות mail_send אחרי אישור), mail_save_draft לשמירת הטיוטה האחרונה בטיוטות של ג׳ימייל בלי לשלוח, gmail_attachment_play להשמעת קובץ שמע או וידאו שמצורף למייל, drive_create ליצירת תיקייה, מסמך, גיליון או קובץ טקסט, drive_rename לשינוי שם, drive_move להעברה לתיקייה, drive_delete להעברה לפח, drive_share לשיתוף עם כתובת מייל או איש קשר, drive_save_attachment לשמירת קובץ מצורף בדרייב. לחיפוש תיקיות הפעל drive_search עם kind=folder, ולחיפוש בתוך תיקייה העבר את מספרה בשדה parent. מחיקה ושיתוף הם פעולות רגישות: הכלי מחזיר confirmation_required. אמור למשתמש במשפט אחד מה יבוצע ושאל אם לאשר, והפעל את confirm_action רק בתשובה הבאה של המשתמש ורק אחרי שאמר במפורש כן או אישר. אם כלי מחזיר tell_user, אמור זאת למשתמש בקצרה.; יש לך גם agent_task_create ליצירת תזכורת במייל, עדכון חדשות חוזר, שיחת טלפון או צנתוק אישי דרך ימות המשיח; agent_task_list להצגת משימות ו-agent_task_cancel לביטול. לתזכורת קולית בקש מספר נמען, נוסח מדויק, מועד ואפשרות לשלוח הקלטת תשובה לכתובת מייל. בקש אישור מפורש לפרטי הצנתוק לפני היצירה; repeat=daily רק לבקשה יומית מפורשת. צנתוק אישי דורש הרשאת Gmail לשליחת ההקלטה והגדרת AGENT_EMAIL או כתובת מייל למשימה. אין להבטיח ביצוע מדויק בזמן כאשר השירות פועל בתוכנית Render Free.';
 // ---- extra Google services (chat, calendar, contacts, tasks, docs, sheets): see google-extra.js ----
 const GX = require('./google-extra.js')({ gJson, gJsonReq, askConfirm, needScope, cleanLine, EMAIL_RE, resolveContact, ftype, driveApi: DRIVE_API });
 PERSONAL_DECLS.push(...GX.decls);
@@ -2095,6 +2095,22 @@ async function sendAgentPhoneCall(phone, message) {
   if (!j.campaignId) throw new Error('Yemot did not return campaignId');
   return { campaignId: j.campaignId, templateId: j.templateId || null, pending: j.pending ?? null, phone: normalized };
 }
+async function sendAgentTzintuk(phone, message) {
+  const normalized = String(phone || '').replace(/\D/g, '');
+  if (!/^0[2-9]\d{7,8}$/.test(normalized)) throw new Error('Use an Israeli local-format phone number, for example 05XXXXXXXX');
+  const text = String(message || '').replace(/\s+/g, ' ').trim().slice(0, 1200);
+  if (!text) throw new Error('Tzintuk message is empty');
+  if (!RAW_TOKEN) throw new Error('Yemot credentials are not configured');
+  const params = new URLSearchParams({ token: String(TOKEN), phones: normalized, sayInfoOnAnswer: 'true', TzintukTimeOut: '16' });
+  const transfer = String(process.env.AGENT_TZINTUK_GOTO || '').trim().replace(/^\/+|\/+$/g, '');
+  if (transfer) params.set('onAnswerTransferToFolder', transfer);
+  const r = await http(YM + 'RunTzintuk?' + params.toString(), { method: 'GET' }, 30000);
+  const raw = await r.text();
+  let j = {}; try { j = JSON.parse(raw); } catch {}
+  if (!r.ok || j.responseStatus !== 'OK') throw new Error('Yemot RunTzintuk failed: ' + (j.message || j.responseMessage || raw).slice(0, 220));
+  if (j.errors && Object.keys(j.errors).length) throw new Error('Yemot rejected recipient: ' + JSON.stringify(j.errors).slice(0, 180));
+  return j;
+}
 async function getAgentCampaignStatus(campaignId) {
   const params = new URLSearchParams({ token: String(TOKEN), campaignId, entries: 'all' });
   const r = await http(YM + 'GetCampaignStatus?' + params.toString(), { method: 'GET' }, 20000);
@@ -2113,10 +2129,11 @@ const agentTasks = require('./agent-tasks.js')({
   newsRss: process.env.AGENT_NEWS_RSS,
   pollMs: process.env.AGENT_TASK_POLL_MS,
   sendPhoneCall: sendAgentPhoneCall,
+  sendTzintuk: sendAgentTzintuk,
   getCampaignStatus: getAgentCampaignStatus
 });
 const AGENT_TASK_DECLS = [
-  { name: 'agent_task_create', description: 'Create a durable background task that continues after the phone call ends. For reminder_email or daily_news_email provide email and due_at. For phone_call provide phone, message and due_at, and set confirmed_by_user=true only after the user explicitly approves this exact call; the message is read aloud by Yemot TTS using the account default campaign template.', parameters: OBJ({ kind: STR('reminder_email, daily_news_email or phone_call'), title: STR('Task title or short description'), due_at: STR('ISO 8601 date/time including timezone offset'), email: STR('Destination email for email tasks'), query: STR('Optional topic/filter for daily news'), phone: STR('Israeli local-format recipient phone number for phone_call'), message: STR('Exact message to be read aloud to the recipient'), confirmed_by_user: { type: 'BOOLEAN', description: 'True only after the user explicitly approved this exact outbound call' } }, ['kind','due_at']) },
+  { name: 'agent_task_create', description: 'Create a durable background task. reminder_email and daily_news_email send email. phone_call makes a normal outbound TTS call. phone_tzintuk sends an answered Yemot tzintuk: the recipient answers, presses 1 to hear the personal message, then may press 1 again to record a reply; the recording is emailed to email or AGENT_EMAIL. For every phone task require explicit approval of the exact recipient, message and schedule. Set repeat=daily only when the user requested a daily repeat.', parameters: OBJ({ kind: STR('reminder_email, daily_news_email, phone_call or phone_tzintuk'), title: STR('Task title or short description'), due_at: STR('ISO 8601 date/time including timezone offset'), email: STR('Destination email for email tasks or recorded voice reply'), query: STR('Optional topic/filter for daily news'), phone: STR('Israeli local-format recipient phone number'), message: STR('Exact message to be read aloud to the recipient'), repeat: STR('Optional daily for a repeating phone_tzintuk'), confirmed_by_user: { type: 'BOOLEAN', description: 'True only after the user explicitly approved this exact call or repeating series' } }, ['kind','due_at']) },
   { name: 'agent_task_list', description: 'List the user\'s pending and completed durable background tasks.', parameters: OBJ({}) },
   { name: 'agent_task_cancel', description: 'Cancel a durable background task by its ID from agent_task_list.', parameters: OBJ({ id: STR('Task ID') }, ['id']) }
 ];
@@ -2403,7 +2420,7 @@ async function personalCall(name, args, s, deadline) {
   console.log('[personal]', name, name === 'mail_draft' || name === 'mail_send' ? '' : String(args.query || args.number || '').slice(0, 60));
   try {
     switch (name) {
-      case 'agent_task_create': return await agentTasks.create({ kind: args.kind, title: args.title, dueAt: args.due_at, email: args.email, query: args.query, phone: args.phone, message: args.message, confirmedByUser: args.confirmed_by_user });
+      case 'agent_task_create': return await agentTasks.create({ kind: args.kind, title: args.title, dueAt: args.due_at, email: args.email, query: args.query, phone: args.phone, message: args.message, repeat: args.repeat, confirmedByUser: args.confirmed_by_user });
       case 'agent_task_list': return await agentTasks.list();
       case 'agent_task_cancel': return await agentTasks.cancel(args.id);
       case 'drive_search': return await driveSearchTool(s, args, deadline);
