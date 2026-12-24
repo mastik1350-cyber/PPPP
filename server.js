@@ -2125,7 +2125,7 @@ async function getAgentCampaignStatus(campaignId) {
 const agentTasks = require('./agent-tasks.js')({
   getToken: driveToken,
   getScopes: () => G_SCOPES || [],
-  getEmail: () => process.env.AGENT_EMAIL || '',
+  getEmail: () => process.env.AGENT_EMAIL || process.env.GOOGLE_EMAIL || '',
   newsRss: process.env.AGENT_NEWS_RSS,
   pollMs: process.env.AGENT_TASK_POLL_MS,
   sendPhoneCall: sendAgentPhoneCall,
