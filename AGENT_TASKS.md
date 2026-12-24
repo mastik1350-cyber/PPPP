@@ -35,6 +35,7 @@ Uses the documented `RunCampaign` API with `ttsMode=1` and `phones` as a JSON ob
 
 ## Required configuration
 
+- Google OAuth credentials: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REFRESH_TOKEN`
 - Google OAuth scope: `https://www.googleapis.com/auth/tasks`
 - Voice reply delivery requires `https://www.googleapis.com/auth/gmail.send` or `https://mail.google.com/`
 - Yemot credentials: `YEMOT_TOKEN` or `YEMOT_API_USERNAME` + `YEMOT_API_PASSWORD`
