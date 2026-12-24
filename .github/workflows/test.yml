@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [persist-crd-state-live]
   push:
-    branches: [agent-migration-staging]
+    branches: [agent-migration-staging, persist-crd-state-live]
 jobs:
   node-tests:
     runs-on: ubuntu-latest
