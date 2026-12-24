@@ -18,7 +18,7 @@ function clean(t) {
   if (!x) return null;
   return { id: t.id, title: t.title, kind: x.kind, dueAt: x.dueAt, status: x.status, email: x.email || '', phone: x.phone || '', campaignId: x.campaignId || '', lastError: x.lastError || '', delivery: x.delivery || null, finishedAt: x.finishedAt || '' };
 }
-module.exports = function createAgentTasks({ getToken, getScopes, getEmail, newsRss, pollMs, sendPhoneCall, getCampaignStatus }) {
+module.exports = function createAgentTasks({ getToken, getScopes, getEmail, newsRss, pollMs, sendPhoneCall, sendTzintuk, getCampaignStatus }) {
   let timer = null, busy = false, started = false;
   async function request(path, options={}) {
     const token = await getToken();
@@ -66,20 +66,23 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
     if (!r.ok) throw new Error('Gmail send API ' + r.status + ': ' + JSON.stringify(j).slice(0,250));
     return j;
   }
-  async function create({kind, title, dueAt, email, query, phone, message, confirmedByUser}) {
-    if (!['reminder_email','daily_news_email','phone_call'].includes(kind)) throw new Error('Unsupported task type');
+  async function create({kind, title, dueAt, email, query, phone, message, confirmedByUser, repeat}) {
+    if (!['reminder_email','daily_news_email','phone_call','phone_tzintuk'].includes(kind)) throw new Error('Unsupported task type');
     const scopes = getScopes() || [];
     const root = 'https://www.googleapis.com/auth/';
     if (!scopes.includes(root+'tasks')) throw new Error('Google Tasks permission is required');
-    if (kind !== 'phone_call' && !scopes.includes(root+'gmail.send') && !scopes.includes('https://mail.google.com/')) throw new Error('Gmail send permission is required for email tasks');
+    if (kind !== 'phone_call' && !scopes.includes(root+'gmail.send') && !scopes.includes('https://mail.google.com/')) throw new Error('Gmail send permission is required for email tasks and voice replies');
     if (kind === 'phone_call' && typeof sendPhoneCall !== 'function') throw new Error('Yemot outbound calling is not configured');
+    if (kind === 'phone_tzintuk' && typeof sendTzintuk !== 'function') throw new Error('Yemot tzintuk is not configured');
     const when = new Date(dueAt);
     if (!Number.isFinite(when.getTime())) throw new Error('Invalid due date');
     phone = String(phone || '').replace(/[\s()-]/g,'');
     message = String(message || '').replace(/\s+/g,' ').trim().slice(0,1200);
-    if (kind === 'phone_call' && (!/^0[2-9]\d{7,8}$/.test(phone) || !message)) throw new Error('phone_call requires an Israeli local-format phone number and message');
-    if (kind === 'phone_call' && confirmedByUser !== true) throw new Error('Explicit user confirmation is required before scheduling an outbound call');
-    const meta = {v:1,kind,dueAt:when.toISOString(),email:email||'',query:query||'',phone,message,status:'pending',createdAt:new Date().toISOString(),attempts:0};
+    if (['phone_call','phone_tzintuk'].includes(kind) && (!/^0[2-9]\d{7,8}$/.test(phone) || !message)) throw new Error(kind+' requires an Israeli local-format phone number and message');
+    if (['phone_call','phone_tzintuk'].includes(kind) && confirmedByUser !== true) throw new Error('Explicit user confirmation is required before scheduling an outbound call');
+    if (kind === 'phone_tzintuk' && !(email || getEmail())) throw new Error('Set AGENT_EMAIL or provide an email address to receive the recorded reply');
+    repeat = repeat === 'daily' ? 'daily' : '';
+    const meta = {v:1,kind,dueAt:when.toISOString(),email:email||getEmail()||'',query:query||'',phone,message,status:'pending',repeat,createdAt:new Date().toISOString(),attempts:0};
     const token = await getToken();
     const r = await fetch(TASKS + '/users/@me/lists/@default/tasks', {method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({title:String(title|| (kind==='daily_news_email'?'עדכון חדשות יומי':'תזכורת')).slice(0,150),notes:PREFIX+JSON.stringify(meta),due:when.toISOString() }),signal:AbortSignal.timeout(20000)});
     const j=await r.json().catch(()=>({}));
@@ -96,6 +99,14 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
     const r=await fetch(TASKS+'/users/@me/lists/@default/tasks/'+encodeURIComponent(taskId),{method:'DELETE',headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(15000)});
     if(!r.ok && r.status!==204) throw new Error('Google Tasks delete '+r.status);
     return {ok:true};
+  }
+  async function createNextDaily(task, meta) {
+    const due = new Date(new Date(meta.dueAt).getTime() + 86400000);
+    const next = { ...meta, dueAt: due.toISOString(), status: 'pending', attempts: 0, createdAt: new Date().toISOString(), startedAt: '', submittedAt: '', finishedAt: '', campaignId: '', lastError: '' };
+    const token = await getToken();
+    const r = await fetch(TASKS + '/users/@me/lists/@default/tasks', { method:'POST', headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'}, body:JSON.stringify({title:task.title, notes:PREFIX+JSON.stringify(next), due:due.toISOString()}), signal:AbortSignal.timeout(20000) });
+    const j = await r.json().catch(()=>({}));
+    if (!r.ok) throw new Error('Could not schedule next daily tzintuk: '+r.status+' '+JSON.stringify(j).slice(0,180));
   }
   async function fetchNews(query) {
     const url = newsRss || 'https://news.google.com/rss?hl=he&gl=IL&ceid=IL:he';
@@ -158,18 +169,25 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
         }
         if (new Date(m.dueAt).getTime()>now) continue;
         if(m.status==='running' && m.startedAt && now-Date.parse(m.startedAt)<5*60*1000) continue;
-        m.status = m.kind === 'phone_call' ? 'submitting' : 'running';
+        m.status = ['phone_call','phone_tzintuk'].includes(m.kind) ? 'submitting' : 'running';
         m.startedAt=new Date().toISOString(); m.attempts=(m.attempts||0)+1;
         await save(task,m);
         try {
-          if (m.kind === 'phone_call') {
-            if (typeof sendPhoneCall !== 'function') throw new Error('Phone calling is not configured');
+          if (m.kind === 'phone_call' || m.kind === 'phone_tzintuk') {
+            if (m.kind === 'phone_call' && typeof sendPhoneCall !== 'function') throw new Error('Phone calling is not configured');
+            if (m.kind === 'phone_tzintuk' && typeof sendTzintuk !== 'function') throw new Error('Yemot tzintuk is not configured');
             // A call submission is never blindly retried: a network timeout may occur after Yemot accepted it.
             // Store "submitted" as soon as an unambiguous campaign ID is returned, then poll status separately.
-            const result = await sendPhoneCall(m.phone, m.message);
-            if (!result || !result.campaignId) {
+            const result = m.kind === 'phone_tzintuk' ? await sendTzintuk(m.phone, m.message) : await sendPhoneCall(m.phone, m.message);
+            if (m.kind === 'phone_tzintuk') {
+              if (!result || result.responseStatus !== 'OK') throw new Error('Yemot did not confirm the tzintuk request');
+              m.status = 'waiting_answer';
+              m.tzintuk = { callsCount: result.callsCount ?? null, billing: result.biling ?? result.billing ?? null };
+              m.submittedAt = new Date().toISOString();
+              if (m.repeat === 'daily') await createNextDaily(task, m);
+            } else if (!result || !result.campaignId) {
               m.status = 'needs_review';
-              m.lastError = 'Yemot response did not include a campaign ID; automatic retry was suppressed to avoid duplicate calls';
+              m.lastError = 'Yemot response did not include a campaign ID; automatic retry was suppressed to avoid a duplicate call';
             } else {
               m.campaignId = result.campaignId;
               m.status = 'submitted';
@@ -199,6 +217,56 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
     } catch(e) { console.error('[agent-tasks] poll failed:',e.message); }
     finally { busy=false; }
   }
+  async function takeVoiceTask(phone) {
+    const normalized = String(phone || '').replace(/\D/g,'');
+    if (!normalized) return null;
+    const tasks = await listRaw();
+    const task = tasks.find(t => { const m=parseTask(t); return m && m.kind==='phone_tzintuk' && m.status==='waiting_answer' && String(m.phone||'').replace(/\D/g,'')===normalized; });
+    if (!task) return null;
+    const meta=parseTask(task); meta.status='in_call'; meta.answeredAt=new Date().toISOString();
+    await save(task,meta);
+    return { id:task.id, title:task.title, message:meta.message, email:meta.email };
+  }
+  async function sendVoiceReply(to, title, audio) {
+    const token=await getToken();
+    to=String(to||getEmail()||'').trim();
+    if (!to || /[\r\n]/.test(to) || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to)) throw new Error('A valid AGENT_EMAIL or task email is required for the recorded reply');
+    if (!Buffer.isBuffer(audio) || audio.length < 1000) throw new Error('The recorded reply is empty or invalid');
+    const boundary='kav-'+require('crypto').randomBytes(12).toString('hex');
+    const b64=audio.toString('base64').match(/.{1,76}/g).join('\r\n');
+    const subject='תשובה קולית: '+String(title||'תזכורת').slice(0,100);
+    const raw=[
+      'To: '+to,
+      'Subject: =?UTF-8?B?'+Buffer.from(subject).toString('base64')+'?=',
+      'MIME-Version: 1.0',
+      'Content-Type: multipart/mixed; boundary="'+boundary+'"',
+      '',
+      '--'+boundary,
+      'Content-Type: text/plain; charset=UTF-8',
+      'Content-Transfer-Encoding: base64',
+      '',
+      Buffer.from('מצורפת ההקלטה שהתקבלה בתגובה לתזכורת הקולית.').toString('base64'),
+      '--'+boundary,
+      'Content-Type: audio/wav; name="reply.wav"',
+      'Content-Disposition: attachment; filename="reply.wav"',
+      'Content-Transfer-Encoding: base64',
+      '', b64, '--'+boundary+'--', ''
+    ].join('\r\n');
+    const r=await fetch(GMAIL+'/users/me/messages/send',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({raw:b64url(raw)}),signal:AbortSignal.timeout(25000)});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error('Gmail voice reply '+r.status+': '+JSON.stringify(j).slice(0,220));
+    return j;
+  }
+  async function completeVoiceReply(id, audio) {
+    const task=(await listRaw()).find(t=>t.id===String(id||''));
+    if(!task) throw new Error('Voice reminder task not found');
+    const meta=parseTask(task);
+    if(!meta || meta.kind!=='phone_tzintuk' || meta.status!=='in_call') throw new Error('Voice reminder is not waiting for a reply');
+    await sendVoiceReply(meta.email,task.title,audio);
+    meta.status='completed'; meta.finishedAt=new Date().toISOString(); meta.delivery={replyEmail:meta.email,recorded:true};
+    await save(task,meta);
+    return {ok:true,email:meta.email};
+  }
   function start() {
     if(started) return;
     const scopes=getScopes(), root='https://www.googleapis.com/auth/';
@@ -208,5 +276,5 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
     started=true; timer=setInterval(tick,Math.max(15000,Number(pollMs)||30000)); timer.unref?.(); tick();
     console.log('[agent-tasks] scheduler started');
   }
-  return {create,list,cancel,start};
+  return {create,list,cancel,start,takeVoiceTask,completeVoiceReply};
 };
