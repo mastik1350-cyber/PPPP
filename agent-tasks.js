@@ -126,6 +126,10 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
       const now=Date.now(), tasks=await listRaw();
       for(const task of tasks) {
         const m=parseTask(task);
+        if (m && m.kind==='phone_tzintuk' && m.status==='in_call') {
+          if (m.answeredAt && now-Date.parse(m.answeredAt) >= 10*60*1000) { m.status='waiting_answer'; m.answeredAt=''; await save(task,m); }
+          continue;
+        }
         if(!m || !['pending','running','submitting','submitted'].includes(m.status)) continue;
         if (m.status === 'submitting') {
           if (m.startedAt && now-Date.parse(m.startedAt) >= 5*60*1000) {
@@ -267,6 +271,15 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
     await save(task,meta);
     return {ok:true,email:meta.email};
   }
+  async function skipVoiceReply(id) {
+    const task=(await listRaw()).find(t=>t.id===String(id||''));
+    if(!task) throw new Error('Voice reminder task not found');
+    const meta=parseTask(task);
+    if(!meta || meta.kind!=='phone_tzintuk' || meta.status!=='in_call') throw new Error('Voice reminder is not waiting for a reply');
+    meta.status='completed'; meta.finishedAt=new Date().toISOString(); meta.delivery={recorded:false,skipped:true};
+    await save(task,meta);
+    return {ok:true};
+  }
   function start() {
     if(started) return;
     const scopes=getScopes(), root='https://www.googleapis.com/auth/';
@@ -276,5 +289,5 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
     started=true; timer=setInterval(tick,Math.max(15000,Number(pollMs)||30000)); timer.unref?.(); tick();
     console.log('[agent-tasks] scheduler started');
   }
-  return {create,list,cancel,start,takeVoiceTask,completeVoiceReply};
+  return {create,list,cancel,start,takeVoiceTask,completeVoiceReply,skipVoiceReply};
 };
