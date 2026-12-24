@@ -88,3 +88,59 @@ test('refuses to delete a Google Task that is not owned by this agent', async ()
     global.fetch = originalFetch;
   }
 });
+
+
+test('sends an answered tzintuk, records a reply, and emails the WAV attachment', async () => {
+  const originalFetch = global.fetch;
+  let stored = null, sentTzintuk = 0, sentMail = 0;
+  global.fetch = async (url, options = {}) => {
+    const u=String(url), method=options.method||'GET';
+    if (method==='POST' && u.endsWith('/users/@me/lists/@default/tasks')) {
+      const body=JSON.parse(options.body);
+      stored={id:'voice-task-1',title:body.title,notes:body.notes,due:body.due};
+      return new Response(JSON.stringify(stored),{status:200,headers:{'content-type':'application/json'}});
+    }
+    if (method==='GET' && u.includes('/users/@me/lists/@default/tasks?')) {
+      return new Response(JSON.stringify({items:stored?[stored]:[]}),{status:200,headers:{'content-type':'application/json'}});
+    }
+    if (method==='PATCH' && u.includes('/users/@me/lists/@default/tasks/voice-task-1')) {
+      stored.notes=JSON.parse(options.body).notes;
+      return new Response(JSON.stringify(stored),{status:200,headers:{'content-type':'application/json'}});
+    }
+    if (method==='POST' && u.endsWith('/users/me/messages/send')) {
+      sentMail++;
+      assert.ok(JSON.parse(options.body).raw);
+      return new Response(JSON.stringify({id:'mail-1'}),{status:200,headers:{'content-type':'application/json'}});
+    }
+    throw new Error('Unexpected mocked fetch: '+method+' '+u);
+  };
+  try {
+    const tasks=createAgentTasks({
+      getToken:async()=>'test-token',
+      getScopes:()=>['https://www.googleapis.com/auth/tasks','https://www.googleapis.com/auth/gmail.send'],
+      getEmail:()=>'owner@example.com',
+      pollMs:60000,
+      sendTzintuk:async(phone,message)=>{
+        sentTzintuk++;
+        assert.equal(phone,'0501234567');
+        assert.equal(message,'לקנות חלה וגבינה');
+        return {responseStatus:'OK',callsCount:1,biling:0.1};
+      }
+    });
+    await tasks.create({
+      kind:'phone_tzintuk',dueAt:new Date(Date.now()-1000).toISOString(),
+      phone:'0501234567',message:'לקנות חלה וגבינה',confirmedByUser:true
+    });
+    tasks.start();
+    for(let i=0;i<50 && !String(stored.notes).includes('"status":"waiting_answer"');i++) await new Promise(r=>setTimeout(r,20));
+    assert.equal(sentTzintuk,1);
+    assert.match(stored.notes,/"status":"waiting_answer"/);
+    const incoming=await tasks.takeVoiceTask('0501234567');
+    assert.equal(incoming.id,'voice-task-1');
+    await tasks.completeVoiceReply(incoming.id,Buffer.alloc(3200,1));
+    assert.equal(sentMail,1);
+    assert.match(stored.notes,/"status":"completed"/);
+  } finally {
+    global.fetch=originalFetch;
+  }
+});
