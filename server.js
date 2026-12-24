@@ -4180,9 +4180,43 @@ app.all(['/yemot', '/yemot/:e'], async (req, res) => {
       return res.send('noop=bye');
     }
 
-    const s = calls[id] || (calls[id] = newSession(ext.d, ext.sys, ext.g, { ph: phoneOf(q) }));
+    let s = calls[id];
+    if (!s) {
+      const voiceTask = await agentTasks.takeVoiceTask(phoneOf(q));
+      if (voiceTask) {
+        s = calls[id] = newSession(ext.d, ext.sys, ext.g, { ph: phoneOf(q), agentVoice: voiceTask, agentVoiceStep: 'prompt' });
+        s.mode = 'agent_voice_prompt';
+        const prompt = 't-' + sp(voiceTask.message) + '.t-' + sp('להקלטת תשובה הקש 1. לסיום הקש 2');
+        return res.send(tapFor(s, prompt));
+      }
+      s = calls[id] = newSession(ext.d, ext.sys, ext.g, { ph: phoneOf(q) });
+    }
     loadPrefs(s).catch(() => {});
     s.t = Date.now();
+
+    // A recipient who answered a personal tzintuk gets a short, isolated IVR flow.
+    // The reply is recorded and delivered as a WAV attachment to the configured email.
+    if (s.agentVoice) {
+      if (s.agentVoiceStep === 'prompt') {
+        const key = digitsOf(q[s.p]);
+        if (key !== '1') {
+          await agentTasks.skipVoiceReply(s.agentVoice.id);
+          endCall(id);
+          return res.send('id_list_message=t-' + sp('תודה ולהתראות'));
+        }
+        s.agentVoiceStep = 'record';
+        await ensureBeep(s.d);
+        return res.send(askFor(s, recPre(s)));
+      }
+      if (s.agentVoiceStep === 'record') {
+        const audio = await download(s.name, Date.now() + 25000, s.d);
+        const sent = await agentTasks.completeVoiceReply(s.agentVoice.id, audio);
+        del(s.name, s.d);
+        s.agentVoiceStep = 'done';
+        endCall(id);
+        return res.send('id_list_message=t-' + sp('תודה. התשובה הועברה'));
+      }
+    }
 
     // first request of the call: the opening message, then the line waits for typing or for silence (recording)
     if (!s.mode) {
