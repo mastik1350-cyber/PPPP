@@ -230,6 +230,7 @@ const AVAILABLE = !OFF && !!puppeteer && fs.existsSync(CHROME);
 
 let browser = null, launching = null, closing = null, busy = Promise.resolve();
 const state = { loggedIn: null, lastExport: 0, lastKeepAlive: 0, error: '' };
+let cookieRefreshStarted = false;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // browser jobs run one after the other (one Chrome, small memory)
 const queue = fn => { const run = busy.then(fn, fn); busy = run.catch(() => {}); return run; };
@@ -416,8 +417,24 @@ function start() {
     }
     try {
       await launch();
-      console.log('[דפדפן] Chrome הופעל על שולחן העבודה המרוחק ללא משימות רקע מתוזמנות');
+      console.log('[דפדפן] Chrome הופעל על שולחן העבודה המרוחק');
       profilePersistence.start();
+
+      // Keep the signed-in Google/YouTube session fresh and export its cookies for yt-dlp.
+      // Start only after the persistent Chrome profile is restored and the remote desktop is ready.
+      if (!cookieRefreshStarted) {
+        cookieRefreshStarted = true;
+        run('keepAlive', keepAlive);
+        setInterval(() => run('export', exportCookies), EXPORT_MS).unref();
+        setInterval(() => run('keepAlive', keepAlive), KEEPALIVE_MS).unref();
+        console.log(
+          '[דפדפן] רענון עוגיות פעיל: ייצוא כל ' +
+            Math.round(EXPORT_MS / 60000) +
+            ' דקות, פתיחת YouTube כל ' +
+            Math.round(KEEPALIVE_MS / 60000) +
+            ' דקות'
+        );
+      }
     } catch (e) {
       state.error = String(e && e.message || e).slice(0, 200);
       console.error('[דפדפן] הפעלת Chrome נכשלה: ' + state.error);
