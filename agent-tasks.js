@@ -16,7 +16,7 @@ function parseTask(t) {
 function clean(t) {
   const x = parseTask(t);
   if (!x) return null;
-  return { id: t.id, title: t.title, kind: x.kind, dueAt: x.dueAt, status: x.status, email: x.email || '', phone: x.phone || '', campaignId: x.campaignId || '', lastError: x.lastError || '', delivery: x.delivery || null, finishedAt: x.finishedAt || '' };
+  return { id: t.id, title: t.title, kind: x.kind, dueAt: x.dueAt, status: x.status, repeat: x.repeat || '', email: x.email || '', phone: x.phone || '', campaignId: x.campaignId || '', lastError: x.lastError || '', delivery: x.delivery || null, finishedAt: x.finishedAt || '' };
 }
 module.exports = function createAgentTasks({ getToken, getScopes, getEmail, newsRss, pollMs, sendPhoneCall, sendTzintuk, getCampaignStatus }) {
   let timer = null, busy = false, started = false;
@@ -82,7 +82,7 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
     if (['phone_call','phone_tzintuk'].includes(kind) && confirmedByUser !== true) throw new Error('Explicit user confirmation is required before scheduling an outbound call');
     if (kind === 'phone_tzintuk' && !(email || getEmail())) throw new Error('Set AGENT_EMAIL or provide an email address to receive the recorded reply');
     repeat = repeat === 'daily' ? 'daily' : '';
-    const meta = {v:1,kind,dueAt:when.toISOString(),email:email||getEmail()||'',query:query||'',phone,message,status:'pending',repeat,createdAt:new Date().toISOString(),attempts:0};
+    const meta = {v:1,kind,dueAt:when.toISOString(),email:email||getEmail()||'',query:query||'',phone,message,status:'pending',repeat,seriesId:repeat==='daily'?require('crypto').randomBytes(10).toString('hex'):'',createdAt:new Date().toISOString(),attempts:0};
     const token = await getToken();
     const r = await fetch(TASKS + '/users/@me/lists/@default/tasks', {method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({title:String(title|| (kind==='daily_news_email'?'עדכון חדשות יומי':'תזכורת')).slice(0,150),notes:PREFIX+JSON.stringify(meta),due:when.toISOString() }),signal:AbortSignal.timeout(20000)});
     const j=await r.json().catch(()=>({}));
@@ -93,15 +93,29 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
   async function cancel(id) {
     const taskId = String(id || '').trim();
     if (!taskId) throw new Error('Task ID is required');
-    const owned = (await listRaw()).find(t => t.id === taskId && parseTask(t));
+    const all = await listRaw();
+    const owned = all.find(t => t.id === taskId && parseTask(t));
     if (!owned) throw new Error('Managed task not found');
+    const meta = parseTask(owned);
+    const targets = meta.seriesId ? all.filter(t => { const x=parseTask(t); return x && x.seriesId===meta.seriesId && ['pending','waiting_answer'].includes(x.status); }) : [owned];
     const token=await getToken();
-    const r=await fetch(TASKS+'/users/@me/lists/@default/tasks/'+encodeURIComponent(taskId),{method:'DELETE',headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(15000)});
-    if(!r.ok && r.status!==204) throw new Error('Google Tasks delete '+r.status);
-    return {ok:true};
+    for (const t of targets) {
+      const r=await fetch(TASKS+'/users/@me/lists/@default/tasks/'+encodeURIComponent(t.id),{method:'DELETE',headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(15000)});
+      if(!r.ok && r.status!==204) throw new Error('Google Tasks delete '+r.status);
+    }
+    return {ok:true,cancelled:targets.length,series:!!meta.seriesId};
+  }
+  function jerusalemNextDay(iso) {
+    const fmt = new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jerusalem',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+    const parts = date => Object.fromEntries(fmt.formatToParts(date).filter(p=>p.type!=='literal').map(p=>[p.type,Number(p.value)]));
+    const p=parts(new Date(iso));
+    const wall=Date.UTC(p.year,p.month-1,p.day+1,p.hour,p.minute,p.second);
+    let utc=wall;
+    for(let i=0;i<3;i++){ const q=parts(new Date(utc)); const represented=Date.UTC(q.year,q.month-1,q.day,q.hour,q.minute,q.second); utc=wall-(represented-utc); }
+    return new Date(utc);
   }
   async function createNextDaily(task, meta) {
-    const due = new Date(new Date(meta.dueAt).getTime() + 86400000);
+    const due = jerusalemNextDay(meta.dueAt);
     const next = { ...meta, dueAt: due.toISOString(), status: 'pending', attempts: 0, createdAt: new Date().toISOString(), startedAt: '', submittedAt: '', finishedAt: '', campaignId: '', lastError: '' };
     const token = await getToken();
     const r = await fetch(TASKS + '/users/@me/lists/@default/tasks', { method:'POST', headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'}, body:JSON.stringify({title:task.title, notes:PREFIX+JSON.stringify(next), due:due.toISOString()}), signal:AbortSignal.timeout(20000) });
@@ -206,7 +220,7 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
           await save(task,m);
         } catch(e) {
           m.lastError = String(e.message || e).slice(0,240);
-          if (m.kind === 'phone_call') {
+          if (['phone_call','phone_tzintuk'].includes(m.kind)) {
             m.status = 'needs_review';
             m.startedAt = '';
           } else {
