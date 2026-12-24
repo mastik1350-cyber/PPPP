@@ -19,6 +19,7 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --check server.js
+          node --check agent-tasks.js
           node --check browser.js
           node --check profile-persistence.js
           node --check scripts/restore-profile.js
