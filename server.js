@@ -4182,7 +4182,9 @@ app.all(['/yemot', '/yemot/:e'], async (req, res) => {
 
     let s = calls[id];
     if (!s) {
-      const voiceTask = await agentTasks.takeVoiceTask(phoneOf(q));
+      let voiceTask = null;
+      try { voiceTask = await agentTasks.takeVoiceTask(phoneOf(q)); }
+      catch (voiceError) { console.error('[agent-tzintuk] incoming lookup failed:', String(voiceError.message).slice(0,180)); }
       if (voiceTask) {
         s = calls[id] = newSession(ext.d, ext.sys, ext.g, { ph: phoneOf(q), agentVoice: voiceTask, agentVoiceStep: 'prompt' });
         s.mode = 'agent_voice_prompt';
