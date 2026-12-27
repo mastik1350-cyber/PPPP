@@ -34,6 +34,7 @@ async function withGitHubStore(fn) {
     }
     if (method === 'PUT') {
       const body = JSON.parse(options.body);
+      assert.equal(body.branch, 'agent-task-data');
       if (sha && body.sha !== sha) return new Response(JSON.stringify({message:'SHA mismatch'}), {status:409});
       if (!sha && body.sha) return new Response(JSON.stringify({message:'Unexpected SHA'}), {status:409});
       file = Buffer.from(body.content,'base64').toString('utf8');
