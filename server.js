@@ -2156,8 +2156,21 @@ const agentTasks = require('./agent-tasks.js')({
   storeVoiceReply: async (taskId, audio, speaker) => {
     const safeId = String(taskId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 28) || 'task';
     const name = 'av' + speaker.slice(0,1) + safeId + Date.now().toString(36);
-    await upload(name, audio, Date.now() + 25000, EXT, 20000);
-    return name;
+    const transcriptName = name + '_text';
+    const transcriptionDeadline = Date.now() + 55000;
+    const response = await textGen({
+      contents: [{ role: 'user', parts: [
+        { inlineData: { mimeType: 'audio/wav', data: audio.toString('base64') } },
+        { text: 'תמלל את ההקלטה בדיוק רב בעברית. החזר רק את המילים שנאמרו, בלי סיכום, בלי כותרת ובלי הסברים. אם לא נשמע דיבור ברור, כתוב: לא ניתן לתמלל.' }
+      ] }]
+    }, transcriptionDeadline);
+    const parts = (((response.candidates || [])[0] || {}).content || {}).parts || [];
+    const transcript = parts.filter(p => !p.thought).map(p => p.text || '').join('').trim().slice(0, 12000);
+    if (!transcript) throw new Error('AI transcription returned empty text');
+    const storageDeadline = Date.now() + 25000;
+    await upload(name, audio, storageDeadline, EXT, 20000);
+    await uploadText(transcriptName, transcript, Date.now() + 20000, EXT);
+    return { name, transcriptName };
   },
   ownerPhone: AGENT_OWNER_PHONE,
   getCampaignStatus: getAgentCampaignStatus
