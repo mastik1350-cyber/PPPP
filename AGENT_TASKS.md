@@ -6,16 +6,16 @@ Background tasks are persisted as tagged notes in the user's Google Tasks defaul
 
 - `reminder_email`: send a one-time reminder email at the requested time.
 - `daily_news_email`: send a recurring Hebrew news email; an optional query filters headlines by matching title words.
-- `phone_call`: submit a scheduled outbound call through the existing Yemot `RunCampaign` API. Yemot reads the supplied message using its TTS mode.
-- `phone_tzintuk`: send an answered personal tzintuk through Yemot `RunTzintuk`. When the recipient answers and presses 1 to enter the line, the system reads the personal message. The recipient can then press 1 to record a reply or 2 to end the call. The WAV recording is emailed to the task's `email`, or by default to `AGENT_EMAIL` / `GOOGLE_EMAIL`. Set `repeat=daily` for a daily series.
+- `phone_call`: disabled. Normal outbound calls may be billable, so the agent refuses to create or submit them.
+- `phone_tzintuk`: sends only through a dedicated free tzintuk list using Yemot `RunTzintuk` and `phones=tzl:<list_id>`. The recipient answers, hears the personal message, and records a reply. The owner is notified through the owner's free list, hears the saved WAV on return, and can record a voice response; the recipient receives a free-list tzintuk and can hear that response on return. The exchange can continue in both directions. Voice replies are saved to Yemot file storage, not emailed. Set `repeat=daily` for a daily series.
 
 ## Yemot tzintuk flow
 
-- Uses `RunTzintuk` with a direct phone number, `sayInfoOnAnswer=true`, and `TzintukTimeOut=16`.
-- By default, an answered tzintuk is routed to the system's main extension, where the existing `/yemot` handler matches the caller's number to the waiting voice task. Optional `AGENT_TZINTUK_GOTO` overrides the transfer folder; if set, that folder must route into the matching Yemot API extension.
-- The message is read from the existing IVR endpoint; no outbound audio file or campaign template is required for this flow.
-- The recorded response is retrieved from Yemot and sent as a WAV attachment through Gmail.
-- Direct-number calls are billable according to the Yemot API tariff. A free tzintuk-list route is not used by this direct-number implementation.
+- Uses `RunTzintuk` only with `phones=tzl:<list_id>`, `sayInfoOnAnswer=true`, and `TzintukTimeOut=16`. There is no direct-number fallback.
+- Each recipient must have a separate free tzintuk list containing only that recipient. A shared list would ring every member and could expose a personal message to the wrong person; duplicate list IDs are therefore rejected.
+- The owner's list is configured separately. When an owner answers, `/yemot` checks for a saved recipient reply before entering the normal line flow.
+- Recorded WAV files are uploaded to the configured main Yemot extension (`EXT`) and played from that extension on the next return call. Google Tasks stores the workflow state and file names so the conversation can survive a Render restart.
+- `phone_tzintuk` tasks to the owner phone are treated as self-reminders: the owner presses 1 to hear the reminder, and no reply is sent back to the owner.
 
 ## Existing campaign-call integration
 
@@ -37,14 +37,15 @@ Uses the documented `RunCampaign` API with `ttsMode=1` and `phones` as a JSON ob
 
 - Google OAuth credentials: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REFRESH_TOKEN`
 - Google OAuth scope: `https://www.googleapis.com/auth/tasks`
-- Voice reply delivery requires `https://www.googleapis.com/auth/gmail.send` or `https://mail.google.com/`
+- Gmail send permission is needed only for email tasks; phone voice replies do not use Gmail
 - Yemot credentials: `YEMOT_TOKEN` or `YEMOT_API_USERNAME` + `YEMOT_API_PASSWORD`
 - Existing personal-access configuration: `PERSONAL_PIN`, `PERSONAL_PHONES`
-- Optional: `AGENT_EMAIL` (defaults to `GOOGLE_EMAIL`), `AGENT_TZINTUK_GOTO`, `AGENT_NEWS_RSS`, `AGENT_TASK_POLL_MS`
+- Required for free-list voice tasks: `AGENT_OWNER_PHONE` (owner's Israeli number), `AGENT_TZINTUK_OWNER_LIST_ID` (owner's dedicated list ID), and `AGENT_TZINTUK_LISTS_JSON` (JSON object mapping each other recipient's full local-format phone number to that person's separate list ID; example: `{"0501234567":"123","0527654321":"124"}`). Every list must contain only its intended person.
+- Optional: `AGENT_EMAIL` (defaults to `GOOGLE_EMAIL`, for email tasks only), `AGENT_TZINTUK_GOTO`, `AGENT_NEWS_RSS`, `AGENT_TASK_POLL_MS`
 
 ## Limitations and production checks
 
 - The scheduler runs inside the Render web service. Render Free may sleep while idle, so exact-time execution is not guaranteed. A reliable always-on scheduler or provider-side scheduling is needed for strict timing.
 - Daily tzintuk recurrence preserves the local time in `Asia/Jerusalem`, including daylight-saving changes.
-- No live phone call has been performed. Before real use, verify Google OAuth scopes, Yemot credentials and account balance, caller ID, main-extension routing, and a permitted test recipient.
+- No live phone call has been performed. Before real use, verify the list IDs and memberships, Google Tasks OAuth scope, Yemot credentials, caller ID, and main-extension routing with one permitted test recipient. The code fails closed if a person's dedicated free-list ID is missing or duplicated.
 - Israeli phone numbers must be entered in full local format; short or incomplete numbers are rejected before scheduling.
