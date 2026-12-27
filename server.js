@@ -2095,20 +2095,39 @@ async function sendAgentPhoneCall(phone, message) {
   if (!j.campaignId) throw new Error('Yemot did not return campaignId');
   return { campaignId: j.campaignId, templateId: j.templateId || null, pending: j.pending ?? null, phone: normalized };
 }
+const AGENT_OWNER_PHONE = String(process.env.AGENT_OWNER_PHONE || '').replace(/\D/g, '');
+const AGENT_TZINTUK_OWNER_LIST_ID = String(process.env.AGENT_TZINTUK_OWNER_LIST_ID || '').trim();
+const AGENT_TZINTUK_LISTS = (() => {
+  try {
+    const raw = JSON.parse(process.env.AGENT_TZINTUK_LISTS_JSON || '{}');
+    return Object.fromEntries(Object.entries(raw && typeof raw === 'object' ? raw : {}).map(([phone, listId]) => [String(phone).replace(/\D/g, ''), String(listId || '').trim()]));
+  } catch (e) {
+    console.error('[agent-tzintuk] AGENT_TZINTUK_LISTS_JSON is not valid JSON');
+    return {};
+  }
+})();
 async function sendAgentTzintuk(phone, message) {
   const normalized = String(phone || '').replace(/\D/g, '');
   if (!/^0[2-9]\d{7,8}$/.test(normalized)) throw new Error('Use an Israeli local-format phone number, for example 05XXXXXXXX');
   const text = String(message || '').replace(/\s+/g, ' ').trim().slice(0, 1200);
   if (!text) throw new Error('Tzintuk message is empty');
   if (!RAW_TOKEN) throw new Error('Yemot credentials are not configured');
-  const params = new URLSearchParams({ token: String(TOKEN), phones: normalized, sayInfoOnAnswer: 'true', TzintukTimeOut: '16' });
+  const listId = normalized === AGENT_OWNER_PHONE ? AGENT_TZINTUK_OWNER_LIST_ID : AGENT_TZINTUK_LISTS[normalized];
+  const duplicateRecipientLists = Object.entries(AGENT_TZINTUK_LISTS).filter(([otherPhone, otherList]) => otherList === listId && otherPhone !== normalized);
+  if (!listId || listId.includes(',') || listId.includes('\n') || listId.includes('\r') || duplicateRecipientLists.length || (normalized !== AGENT_OWNER_PHONE && listId === AGENT_TZINTUK_OWNER_LIST_ID)) {
+    throw new Error(normalized === AGENT_OWNER_PHONE
+      ? 'AGENT_TZINTUK_OWNER_LIST_ID is missing; refusing paid direct-number tzintuk'
+      : 'No dedicated free tzintuk list is configured for ' + normalized + '; refusing paid direct-number tzintuk');
+  }
+  // The tzl: prefix is essential: it routes through a free tzintuk list, never a billable direct phone number.
+  const params = new URLSearchParams({ token: String(TOKEN), phones: 'tzl:' + listId, sayInfoOnAnswer: 'true', TzintukTimeOut: '16' });
   const transfer = String(process.env.AGENT_TZINTUK_GOTO || '').trim().replace(/^\/+|\/+$/g, '');
   if (transfer) params.set('onAnswerTransferToFolder', transfer);
   const r = await http(YM + 'RunTzintuk?' + params.toString(), { method: 'GET' }, 30000);
   const raw = await r.text();
   let j = {}; try { j = JSON.parse(raw); } catch {}
   if (!r.ok || j.responseStatus !== 'OK') throw new Error('Yemot RunTzintuk failed: ' + (j.message || j.responseMessage || raw).slice(0, 220));
-  if (j.errors && Object.keys(j.errors).length) throw new Error('Yemot rejected recipient: ' + JSON.stringify(j.errors).slice(0, 180));
+  if (j.errors && Object.keys(j.errors).length) throw new Error('Yemot rejected free-list recipient: ' + JSON.stringify(j.errors).slice(0, 180));
   return j;
 }
 async function getAgentCampaignStatus(campaignId) {
@@ -2130,10 +2149,21 @@ const agentTasks = require('./agent-tasks.js')({
   pollMs: process.env.AGENT_TASK_POLL_MS,
   sendPhoneCall: sendAgentPhoneCall,
   sendTzintuk: sendAgentTzintuk,
+  sendOwnerTzintuk: message => {
+    if (!AGENT_OWNER_PHONE) throw new Error('AGENT_OWNER_PHONE is not configured');
+    return sendAgentTzintuk(AGENT_OWNER_PHONE, message);
+  },
+  storeVoiceReply: async (taskId, audio, speaker) => {
+    const safeId = String(taskId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 28) || 'task';
+    const name = 'av' + speaker.slice(0,1) + safeId + Date.now().toString(36);
+    await upload(name, audio, Date.now() + 25000, EXT, 20000);
+    return name;
+  },
+  ownerPhone: AGENT_OWNER_PHONE,
   getCampaignStatus: getAgentCampaignStatus
 });
 const AGENT_TASK_DECLS = [
-  { name: 'agent_task_create', description: 'Create a durable background task. reminder_email and daily_news_email send email. phone_call makes a normal outbound TTS call. phone_tzintuk sends an answered Yemot tzintuk: the recipient answers, presses 1 to hear the personal message, then may press 1 again to record a reply; the recording is emailed to email or AGENT_EMAIL. For every phone task require explicit approval of the exact recipient, message and schedule. Set repeat=daily only when the user requested a daily repeat.', parameters: OBJ({ kind: STR('reminder_email, daily_news_email, phone_call or phone_tzintuk'), title: STR('Task title or short description'), due_at: STR('ISO 8601 date/time including timezone offset'), email: STR('Destination email for email tasks or recorded voice reply'), query: STR('Optional topic/filter for daily news'), phone: STR('Israeli local-format recipient phone number'), message: STR('Exact message to be read aloud to the recipient'), repeat: STR('Optional daily for a repeating phone_tzintuk'), confirmed_by_user: { type: 'BOOLEAN', description: 'True only after the user explicitly approved this exact call or repeating series' } }, ['kind','due_at']) },
+  { name: 'agent_task_create', description: 'Create a durable background task. reminder_email and daily_news_email send email. phone_call is disabled because it may be billable. phone_tzintuk sends an answered Yemot tzintuk through a dedicated free tzintuk list for the recipient: the recipient hears the personal message and records a reply; the system then notifies the account owner through a separate free list, plays the saved recording when the owner calls back, and lets the owner record a voice reply for the recipient list. Missing list configuration stops the call; there is no direct-number fallback. For every phone task require explicit approval of the exact recipient, message and schedule. Set repeat=daily only when the user requested a daily repeat.', parameters: OBJ({ kind: STR('reminder_email, daily_news_email or phone_tzintuk; phone_call is disabled'), title: STR('Task title or short description'), due_at: STR('ISO 8601 date/time including timezone offset'), email: STR('Destination email for email tasks only; not used for voice replies'), query: STR('Optional topic/filter for daily news'), phone: STR('Israeli local-format recipient phone number'), message: STR('Exact message to be read aloud to the recipient'), repeat: STR('Optional daily for a repeating phone_tzintuk'), confirmed_by_user: { type: 'BOOLEAN', description: 'True only after the user explicitly approved this exact call or repeating series' } }, ['kind','due_at']) },
   { name: 'agent_task_list', description: 'List the user\'s pending and completed durable background tasks.', parameters: OBJ({}) },
   { name: 'agent_task_cancel', description: 'Cancel a durable background task by its ID from agent_task_list.', parameters: OBJ({ id: STR('Task ID') }, ['id']) }
 ];
@@ -4182,13 +4212,29 @@ app.all(['/yemot', '/yemot/:e'], async (req, res) => {
 
     let s = calls[id];
     if (!s) {
+      let ownerReply = null;
+      try { ownerReply = await agentTasks.takeOwnerVoiceReply(phoneOf(q)); }
+      catch (voiceError) { console.error('[agent-tzintuk] owner reply lookup failed:', String(voiceError.message).slice(0,180)); }
+      if (ownerReply) {
+        s = calls[id] = newSession(ext.d, ext.sys, ext.g, { ph: phoneOf(q), agentOwnerReply: ownerReply, agentOwnerReplyStep: 'prompt' });
+        s.mode = 'agent_owner_reply_prompt';
+        const prompt = 'f-' + EXT + '/' + ownerReply.replyFile + '.t-' + sp('להקלטת תשובה לנמען הקש 1. לסיום הקש 2');
+        return res.send(tapFor(s, prompt));
+      }
       let voiceTask = null;
       try { voiceTask = await agentTasks.takeVoiceTask(phoneOf(q)); }
       catch (voiceError) { console.error('[agent-tzintuk] incoming lookup failed:', String(voiceError.message).slice(0,180)); }
       if (voiceTask) {
-        s = calls[id] = newSession(ext.d, ext.sys, ext.g, { ph: phoneOf(q), agentVoice: voiceTask, agentVoiceStep: 'prompt' });
+        const selfReminder = voiceTask.phase === 'self';
+        const replyPrompt = voiceTask.phase === 'followup';
+        const step = selfReminder ? 'self_prompt' : (replyPrompt ? 'reply_prompt' : 'prompt');
+        s = calls[id] = newSession(ext.d, ext.sys, ext.g, { ph: phoneOf(q), agentVoice: voiceTask, agentVoiceStep: step });
         s.mode = 'agent_voice_prompt';
-        const prompt = 't-' + sp(voiceTask.message) + '.t-' + sp('להקלטת תשובה הקש 1. לסיום הקש 2');
+        const prompt = selfReminder
+          ? 't-' + sp('כדי לשמוע את התזכורת הקש 1. לסיום הקש 2')
+          : (replyPrompt
+            ? 'f-' + EXT + '/' + voiceTask.ownerReplyFile + '.t-' + sp('להקלטת תשובה הקש 1. לסיום הקש 2')
+            : 't-' + sp(voiceTask.message) + '.t-' + sp('להקלטת תשובה הקש 1. לסיום הקש 2'));
         return res.send(tapFor(s, prompt));
       }
       s = calls[id] = newSession(ext.d, ext.sys, ext.g, { ph: phoneOf(q) });
@@ -4196,10 +4242,40 @@ app.all(['/yemot', '/yemot/:e'], async (req, res) => {
     loadPrefs(s).catch(() => {});
     s.t = Date.now();
 
-    // A recipient who answered a personal tzintuk gets a short, isolated IVR flow.
-    // The reply is recorded and delivered as a WAV attachment to the configured email.
+    // The owner hears a stored recipient recording, then can record a voice response.
+    if (s.agentOwnerReply) {
+      if (s.agentOwnerReplyStep === 'prompt') {
+        const key = digitsOf(q[s.p]);
+        if (key !== '1') {
+          await agentTasks.skipOwnerVoiceReply(s.agentOwnerReply.id);
+          endCall(id);
+          return res.send('id_list_message=t-' + sp('תודה ולהתראות'));
+        }
+        s.agentOwnerReplyStep = 'record';
+        await ensureBeep(s.d);
+        return res.send(askFor(s, recPre(s)));
+      }
+      if (s.agentOwnerReplyStep === 'record') {
+        const audio = await download(s.name, Date.now() + 25000, s.d);
+        await agentTasks.completeOwnerVoiceReply(s.agentOwnerReply.id, audio);
+        del(s.name, s.d);
+        s.agentOwnerReplyStep = 'done';
+        endCall(id);
+        return res.send('id_list_message=t-' + sp('תודה. התשובה נשלחה לנמען'));
+      }
+    }
+
+    // The recipient can answer the original message or the owner's latest recorded reply.
     if (s.agentVoice) {
-      if (s.agentVoiceStep === 'prompt') {
+      if (s.agentVoiceStep === 'self_prompt') {
+        const key = digitsOf(q[s.p]);
+        await agentTasks.skipVoiceReply(s.agentVoice.id);
+        endCall(id);
+        return key === '1'
+          ? res.send('id_list_message=t-' + sp(s.agentVoice.message))
+          : res.send('id_list_message=t-' + sp('תודה ולהתראות'));
+      }
+      if (s.agentVoiceStep === 'prompt' || s.agentVoiceStep === 'reply_prompt') {
         const key = digitsOf(q[s.p]);
         if (key !== '1') {
           await agentTasks.skipVoiceReply(s.agentVoice.id);
@@ -4212,7 +4288,7 @@ app.all(['/yemot', '/yemot/:e'], async (req, res) => {
       }
       if (s.agentVoiceStep === 'record') {
         const audio = await download(s.name, Date.now() + 25000, s.d);
-        const sent = await agentTasks.completeVoiceReply(s.agentVoice.id, audio);
+        await agentTasks.completeVoiceReply(s.agentVoice.id, audio);
         del(s.name, s.d);
         s.agentVoiceStep = 'done';
         endCall(id);

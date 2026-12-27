@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [persist-crd-state-live]
   push:
-    branches: [agent-migration-staging, persist-crd-state-live]
+    branches: [agent-migration-staging, persist-crd-state-live, free-tzintuk-two-way]
 jobs:
   node-tests:
     runs-on: ubuntu-latest
