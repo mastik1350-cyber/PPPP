@@ -2113,7 +2113,8 @@ async function sendAgentTzintuk(phone, message) {
   if (!text) throw new Error('Tzintuk message is empty');
   if (!RAW_TOKEN) throw new Error('Yemot credentials are not configured');
   const listId = normalized === AGENT_OWNER_PHONE ? AGENT_TZINTUK_OWNER_LIST_ID : AGENT_TZINTUK_LISTS[normalized];
-  if (!listId || /[,\\r\\n]/.test(listId)) {
+  const duplicateRecipientLists = Object.entries(AGENT_TZINTUK_LISTS).filter(([otherPhone, otherList]) => otherList === listId && otherPhone !== normalized);
+  if (!listId || listId.includes(',') || listId.includes('\n') || listId.includes('\r') || duplicateRecipientLists.length || (normalized !== AGENT_OWNER_PHONE && listId === AGENT_TZINTUK_OWNER_LIST_ID)) {
     throw new Error(normalized === AGENT_OWNER_PHONE
       ? 'AGENT_TZINTUK_OWNER_LIST_ID is missing; refusing paid direct-number tzintuk'
       : 'No dedicated free tzintuk list is configured for ' + normalized + '; refusing paid direct-number tzintuk');
@@ -4224,12 +4225,16 @@ app.all(['/yemot', '/yemot/:e'], async (req, res) => {
       try { voiceTask = await agentTasks.takeVoiceTask(phoneOf(q)); }
       catch (voiceError) { console.error('[agent-tzintuk] incoming lookup failed:', String(voiceError.message).slice(0,180)); }
       if (voiceTask) {
+        const selfReminder = voiceTask.phase === 'self';
         const replyPrompt = voiceTask.phase === 'followup';
-        s = calls[id] = newSession(ext.d, ext.sys, ext.g, { ph: phoneOf(q), agentVoice: voiceTask, agentVoiceStep: replyPrompt ? 'reply_prompt' : 'prompt' });
+        const step = selfReminder ? 'self_prompt' : (replyPrompt ? 'reply_prompt' : 'prompt');
+        s = calls[id] = newSession(ext.d, ext.sys, ext.g, { ph: phoneOf(q), agentVoice: voiceTask, agentVoiceStep: step });
         s.mode = 'agent_voice_prompt';
-        const prompt = replyPrompt
-          ? 'f-' + EXT + '/' + voiceTask.ownerReplyFile + '.t-' + sp('להקלטת תשובה הקש 1. לסיום הקש 2')
-          : 't-' + sp(voiceTask.message) + '.t-' + sp('להקלטת תשובה הקש 1. לסיום הקש 2');
+        const prompt = selfReminder
+          ? 't-' + sp('כדי לשמוע את התזכורת הקש 1. לסיום הקש 2')
+          : (replyPrompt
+            ? 'f-' + EXT + '/' + voiceTask.ownerReplyFile + '.t-' + sp('להקלטת תשובה הקש 1. לסיום הקש 2')
+            : 't-' + sp(voiceTask.message) + '.t-' + sp('להקלטת תשובה הקש 1. לסיום הקש 2'));
         return res.send(tapFor(s, prompt));
       }
       s = calls[id] = newSession(ext.d, ext.sys, ext.g, { ph: phoneOf(q) });
@@ -4262,6 +4267,14 @@ app.all(['/yemot', '/yemot/:e'], async (req, res) => {
 
     // The recipient can answer the original message or the owner's latest recorded reply.
     if (s.agentVoice) {
+      if (s.agentVoiceStep === 'self_prompt') {
+        const key = digitsOf(q[s.p]);
+        await agentTasks.skipVoiceReply(s.agentVoice.id);
+        endCall(id);
+        return key === '1'
+          ? res.send('id_list_message=t-' + sp(s.agentVoice.message))
+          : res.send('id_list_message=t-' + sp('תודה ולהתראות'));
+      }
       if (s.agentVoiceStep === 'prompt' || s.agentVoiceStep === 'reply_prompt') {
         const key = digitsOf(q[s.p]);
         if (key !== '1') {
