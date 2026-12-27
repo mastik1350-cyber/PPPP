@@ -2030,7 +2030,7 @@ Object.assign(PERSONAL_STATUS, {
   gmail_attachment_play: 'מביא את הקובץ המצורף', drive_create: 'יוצר בדרייב', drive_rename: 'משנה שם', drive_move: 'מעביר בדרייב', drive_save_attachment: 'שומר בדרייב',
   confirm_action: 'מבצע'
 });
-const PERSONAL_HINT2 = ' כלים נוספים: gmail_modify לשינוי מייל מהרשימה (סימון כנקרא או כלא נקרא, ארכיון, כוכב, ספאם, תוויות, ובשדה thread=true לכל השרשור), gmail_labels להצגת התוויות, gmail_summarize לסיכום מייל, שרשור או המיילים האחרונים ברשימה, gmail_delete להעברת מייל לפח, mail_forward להעברת מייל לנמען (מכין טיוטה כמו mail_draft ונשלח רק באמצעות mail_send אחרי אישור), mail_save_draft לשמירת הטיוטה האחרונה בטיוטות של ג׳ימייל בלי לשלוח, gmail_attachment_play להשמעת קובץ שמע או וידאו שמצורף למייל, drive_create ליצירת תיקייה, מסמך, גיליון או קובץ טקסט, drive_rename לשינוי שם, drive_move להעברה לתיקייה, drive_delete להעברה לפח, drive_share לשיתוף עם כתובת מייל או איש קשר, drive_save_attachment לשמירת קובץ מצורף בדרייב. לחיפוש תיקיות הפעל drive_search עם kind=folder, ולחיפוש בתוך תיקייה העבר את מספרה בשדה parent. מחיקה ושיתוף הם פעולות רגישות: הכלי מחזיר confirmation_required. אמור למשתמש במשפט אחד מה יבוצע ושאל אם לאשר, והפעל את confirm_action רק בתשובה הבאה של המשתמש ורק אחרי שאמר במפורש כן או אישר. אם כלי מחזיר tell_user, אמור זאת למשתמש בקצרה.; יש לך גם agent_task_create ליצירת תזכורת במייל, עדכון חדשות חוזר, שיחת טלפון או צנתוק אישי דרך ימות המשיח; agent_task_list להצגת משימות ו-agent_task_cancel לביטול. לתזכורת קולית בקש מספר נמען, נוסח מדויק, מועד ואפשרות לשלוח הקלטת תשובה לכתובת מייל. בקש אישור מפורש לפרטי הצנתוק לפני היצירה; repeat=daily רק לבקשה יומית מפורשת. צנתוק אישי דורש הרשאת Gmail לשליחת ההקלטה והגדרת AGENT_EMAIL או כתובת מייל למשימה. אין להבטיח ביצוע מדויק בזמן כאשר השירות פועל בתוכנית Render Free.';
+const PERSONAL_HINT2 = ' כלים נוספים: gmail_modify לשינוי מייל מהרשימה (סימון כנקרא או כלא נקרא, ארכיון, כוכב, ספאם, תוויות, ובשדה thread=true לכל השרשור), gmail_labels להצגת התוויות, gmail_summarize לסיכום מייל, שרשור או המיילים האחרונים ברשימה, gmail_delete להעברת מייל לפח, mail_forward להעברת מייל לנמען (מכין טיוטה כמו mail_draft ונשלח רק באמצעות mail_send אחרי אישור), mail_save_draft לשמירת הטיוטה האחרונה בטיוטות של ג׳ימייל בלי לשלוח, gmail_attachment_play להשמעת קובץ שמע או וידאו שמצורף למייל, drive_create ליצירת תיקייה, מסמך, גיליון או קובץ טקסט, drive_rename לשינוי שם, drive_move להעברה לתיקייה, drive_delete להעברה לפח, drive_share לשיתוף עם כתובת מייל או איש קשר, drive_save_attachment לשמירת קובץ מצורף בדרייב. לחיפוש תיקיות הפעל drive_search עם kind=folder, ולחיפוש בתוך תיקייה העבר את מספרה בשדה parent. מחיקה ושיתוף הם פעולות רגישות: הכלי מחזיר confirmation_required. אמור למשתמש במשפט אחד מה יבוצע ושאל אם לאשר, והפעל את confirm_action רק בתשובה הבאה של המשתמש ורק אחרי שאמר במפורש כן או אישר. אם כלי מחזיר tell_user, אמור זאת למשתמש בקצרה.;';
 // ---- extra Google services (chat, calendar, contacts, tasks, docs, sheets): see google-extra.js ----
 const GX = require('./google-extra.js')({ gJson, gJsonReq, askConfirm, needScope, cleanLine, EMAIL_RE, resolveContact, ftype, driveApi: DRIVE_API });
 PERSONAL_DECLS.push(...GX.decls);
@@ -2176,13 +2176,15 @@ const agentTasks = require('./agent-tasks.js')({
   getCampaignStatus: getAgentCampaignStatus
 });
 const AGENT_TASK_DECLS = [
-  { name: 'agent_task_create', description: 'Create a durable background task. reminder_email and daily_news_email send email. phone_call is disabled because it may be billable. phone_tzintuk sends an answered Yemot tzintuk through a dedicated free tzintuk list for the recipient: the recipient hears the personal message and records a reply; the system then notifies the account owner through a separate free list, plays the saved recording when the owner calls back, and lets the owner record a voice reply for the recipient list. Missing list configuration stops the call; there is no direct-number fallback. For every phone task require explicit approval of the exact recipient, message and schedule. Set repeat=daily only when the user requested a daily repeat.', parameters: OBJ({ kind: STR('reminder_email, daily_news_email or phone_tzintuk; phone_call is disabled'), title: STR('Task title or short description'), due_at: STR('ISO 8601 date/time including timezone offset'), email: STR('Destination email for email tasks only; not used for voice replies'), query: STR('Optional topic/filter for daily news'), phone: STR('Israeli local-format recipient phone number'), message: STR('Exact message to be read aloud to the recipient'), repeat: STR('Optional daily for a repeating phone_tzintuk'), confirmed_by_user: { type: 'BOOLEAN', description: 'True only after the user explicitly approved this exact call or repeating series' } }, ['kind','due_at']) },
+  { name: 'agent_task_create', description: 'Create a voice reminder using a free Yemot tzintuk list. No email, Google Tasks or paid direct calls are used. phone_tzintuk sends an answered Yemot tzintuk through a dedicated free tzintuk list for the recipient: the recipient hears the personal message and records a reply; the system then notifies the account owner through a separate free list, plays the saved recording when the owner calls back, and lets the owner record a voice reply for the recipient list. Missing list configuration stops the call; there is no direct-number fallback. For every phone task require explicit approval of the exact recipient, message and schedule. Set repeat=daily only when the user requested a daily repeat.', parameters: OBJ({ kind: STR('phone_tzintuk only; free registered-list route'), title: STR('Task title or short description'), due_at: STR('ISO 8601 date/time including timezone offset'), email: STR('Destination email for email tasks only; not used for voice replies'), query: STR('Optional topic/filter for daily news'), phone: STR('Israeli local-format recipient phone number'), message: STR('Exact message to be read aloud to the recipient'), repeat: STR('Optional daily for a repeating phone_tzintuk'), confirmed_by_user: { type: 'BOOLEAN', description: 'True only after the user explicitly approved this exact call or repeating series' } }, ['kind','due_at','phone','message','confirmed_by_user']) },
   { name: 'agent_task_list', description: 'List the user\'s pending and completed durable background tasks.', parameters: OBJ({}) },
   { name: 'agent_task_cancel', description: 'Cancel a durable background task by its ID from agent_task_list.', parameters: OBJ({ id: STR('Task ID') }, ['id']) }
 ];
-PERSONAL_DECLS.push(...AGENT_TASK_DECLS);
 AGENT_TASK_DECLS.forEach(d => PERSONAL_NAMES.add(d.name));
 Object.assign(PERSONAL_STATUS, { agent_task_create: 'שומר משימה להמשך', agent_task_list: 'בודק משימות שמורות', agent_task_cancel: 'מבטל משימה' });
+const AGENT_TASK_NAMES = new Set(AGENT_TASK_DECLS.map(d => d.name));
+const AGENT_TASK_HINT = ' יש לך כלים לתזכורות קוליות של בעל הקו בלבד. אם המשתמש מבקש ליצור תזכורת קולית, קבל את המספר, הנוסח המדויק והמועד, ואז בקש אישור מפורש לפרטים לפני יצירת המשימה. לתזכורת לעצמו השתמש במספר בעל הקו. הפעל agent_task_create רק אחרי שהמשתמש אישר במפורש את כל הפרטים, ועם confirmed_by_user=true. השתמש ב-agent_task_list להצגת התזכורות וב-agent_task_cancel לביטול. הצינתוק חייב להשתמש ברשימת ימות חינמית ייעודית שכבר מוגדרת למספר; אם אין רשימה כזאת, אל תשלח ואל תעבור לשיחה או לצינתוק בתשלום. פרטי המשימה נשמרים מוצפנים ב-GitHub; ההקלטה ותמלול ה-AI נשמרים בימות המשיח. אין צורך ב-Google או ביומן.';
+
 
 PERSONAL_DECLS.push(...GC.decls);
 GC.names.forEach(n => PERSONAL_NAMES.add(n));
@@ -2864,7 +2866,8 @@ async function takeMedia(s) {
 // asks the model; when it calls a tool (web_search or play_media) the tool is run and the result is sent back, up to 3 rounds
 async function askModel(sys, contents, deadline, s) {
   const personal = !!(s && s.auth && HAS_PERSONAL);
-  const base = { systemInstruction: { parts: [{ text: (personal ? sys + PERSONAL_HINT + PERSONAL_HINT2 + GX.hint() + GC.hint() : sys) + (isAdmin(s) ? ADMIN_HINT : '') + (HAS_PODCAST ? PODCAST_HINT : '') + (MUSIC_ON ? SONG_HINT : '') + (HAS_DRIVE ? DRIVE_PROG_HINT : '') }] } };
+  const agentOwner = !!(s && AGENT_OWNER_PHONE && phoneKey(s.ph) === phoneKey(AGENT_OWNER_PHONE));
+  const base = { systemInstruction: { parts: [{ text: (personal ? sys + PERSONAL_HINT + PERSONAL_HINT2 + GX.hint() + GC.hint() : sys) + (agentOwner ? AGENT_TASK_HINT : '') + (isAdmin(s) ? ADMIN_HINT : '') + (HAS_PODCAST ? PODCAST_HINT : '') + (MUSIC_ON ? SONG_HINT : '') + (HAS_DRIVE ? DRIVE_PROG_HINT : '') }] } };
   const decls = [];
   if (HAS_SEARCH && !web.enabled()) decls.push(SEARCH_DECL); // the browser has its own web_search; two with one name = Gemini 400
   if (HAS_FOUND) decls.push(FOUND_SEARCH_DECL, FOUND_PLAY_DECL);
@@ -2876,9 +2879,10 @@ async function askModel(sys, contents, deadline, s) {
   if (WEB_ON) decls.push(...web.DECLS);
   if (HAS_DRIVE && (HAS_PODCAST || MUSIC_ON)) decls.push(GEN_DRIVE_DECL);
   if (personal) decls.push(...PERSONAL_DECLS);
+  if (agentOwner) decls.push(...AGENT_TASK_DECLS);
   if (!decls.length) return textGen({ ...base, contents }, deadline);
   const tools = [{ functionDeclarations: decls.filter((d, i) => decls.findIndex(x => x.name === d.name) === i) }]; // never send one name twice
-  for (let i = 0; i < (WEB_ON ? 7 : personal ? 5 : 3); i++) {
+  for (let i = 0; i < (WEB_ON ? 7 : (personal || agentOwner) ? 5 : 3); i++) {
     const a = await textGen({ ...base, contents, tools }, deadline);
     const cand = (a.candidates || [])[0] || {};
     const fcalls = ((cand.content || {}).parts || []).filter(p => p.functionCall);
@@ -2908,7 +2912,7 @@ async function askModel(sys, contents, deadline, s) {
         out = saveGeneratedToDrive(s);
       } else if (c.functionCall.name === 'drive_status') {
         out = driveStatus();
-      } else if (personal && PERSONAL_NAMES.has(c.functionCall.name)) {
+      } else if ((personal && PERSONAL_NAMES.has(c.functionCall.name)) || (agentOwner && AGENT_TASK_NAMES.has(c.functionCall.name))) {
         out = await personalCall(c.functionCall.name, args, s, deadline);
       } else if (WEB_ON && web.NAMES.has(c.functionCall.name)) {
         console.log('web:', c.functionCall.name);
