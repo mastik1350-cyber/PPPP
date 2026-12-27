@@ -1,6 +1,11 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+process.env.GITHUB_TASKS_TOKEN = 'test-github-token';
+process.env.GITHUB_TASKS_ENCRYPTION_KEY = 'unit-test-secret-that-is-at-least-32-characters-long';
+process.env.GITHUB_TASKS_REPO = 'test-owner/test-repo';
+process.env.GITHUB_TASKS_BRANCH = 'agent-task-data';
+process.env.GITHUB_TASKS_PATH = 'private/tasks.enc.json';
 const createAgentTasks = require('../agent-tasks');
 
 async function withGitHubStore(fn) {
