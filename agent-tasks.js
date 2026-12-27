@@ -1,12 +1,16 @@
 'use strict';
 
-// Durable background tasks for the legacy Render service.
-// Tasks live in Google Tasks so they survive process restarts and call disconnects.
+// Durable background tasks. Task details are encrypted locally, then stored in this
+// repository's dedicated data branch. Voice recordings remain in Yemot storage.
 const PREFIX = 'KAV_AGENT_TASK_V1:';
-const TASKS = 'https://tasks.googleapis.com/tasks/v1';
 const GMAIL = 'https://gmail.googleapis.com/gmail/v1';
+const GITHUB_API = String(process.env.GITHUB_API_BASE || 'https://api.github.com').replace(/\/+$/, '');
+const GITHUB_REPO = String(process.env.GITHUB_TASKS_REPO || 'mastik1350-cyber/PPPP').trim();
+const GITHUB_BRANCH = String(process.env.GITHUB_TASKS_BRANCH || 'agent-task-data').trim();
+const GITHUB_PATH = String(process.env.GITHUB_TASKS_PATH || 'data/agent-tasks.enc.json').trim().replace(/^\/+|\/+$/g, '');
+const GITHUB_TOKEN = String(process.env.GITHUB_TASKS_TOKEN || '').trim();
+const ENCRYPTION_SECRET = String(process.env.GITHUB_TASKS_ENCRYPTION_KEY || '').trim();
 
-function b64url(s) { return Buffer.from(s).toString('base64url'); }
 function parseTask(t) {
   const d = String(t.notes || '');
   const i = d.indexOf(PREFIX);
@@ -18,31 +22,110 @@ function clean(t) {
   if (!x) return null;
   return { id: t.id, title: t.title, kind: x.kind, dueAt: x.dueAt, status: x.status, repeat: x.repeat || '', email: x.email || '', phone: x.phone || '', campaignId: x.campaignId || '', lastError: x.lastError || '', delivery: x.delivery || null, finishedAt: x.finishedAt || '' };
 }
+function storageReady() {
+  return !!GITHUB_TOKEN && ENCRYPTION_SECRET.length >= 32 &&
+    /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(GITHUB_REPO) &&
+    !!GITHUB_BRANCH && !!GITHUB_PATH;
+}
+function encryptionKey() {
+  if (ENCRYPTION_SECRET.length < 32) throw new Error('GitHub task storage requires GITHUB_TASKS_ENCRYPTION_KEY (at least 32 characters)');
+  return require('crypto').createHash('sha256').update(ENCRYPTION_SECRET, 'utf8').digest();
+}
+function encryptStore(value) {
+  const crypto = require('crypto');
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', encryptionKey(), iv);
+  const ciphertext = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
+  return JSON.stringify({
+    version: 1,
+    algorithm: 'aes-256-gcm',
+    iv: iv.toString('base64'),
+    tag: cipher.getAuthTag().toString('base64'),
+    ciphertext: ciphertext.toString('base64')
+  });
+}
+function decryptStore(value) {
+  const crypto = require('crypto');
+  let envelope;
+  try { envelope = JSON.parse(value); } catch { throw new Error('GitHub task storage file is not valid encrypted JSON'); }
+  if (!envelope || envelope.version !== 1 || envelope.algorithm !== 'aes-256-gcm' ||
+      !envelope.iv || !envelope.tag || !envelope.ciphertext) {
+    throw new Error('GitHub task storage format is unsupported');
+  }
+  try {
+    const decipher = crypto.createDecipheriv('aes-256-gcm', encryptionKey(), Buffer.from(envelope.iv, 'base64'));
+    decipher.setAuthTag(Buffer.from(envelope.tag, 'base64'));
+    return Buffer.concat([
+      decipher.update(Buffer.from(envelope.ciphertext, 'base64')),
+      decipher.final()
+    ]).toString('utf8');
+  } catch {
+    throw new Error('Could not decrypt GitHub task data; check GITHUB_TASKS_ENCRYPTION_KEY');
+  }
+}
 module.exports = function createAgentTasks({ getToken, getScopes, getEmail, newsRss, pollMs, sendPhoneCall, sendTzintuk, getCampaignStatus, sendOwnerTzintuk, storeVoiceReply, ownerPhone }) {
   let timer = null, busy = false, started = false;
-  async function request(path, options={}) {
-    const token = await getToken();
-    const r = await fetch(TASKS + path, { ...options, headers: { Authorization: 'Bearer ' + token, ...(options.headers || {}) }, signal: AbortSignal.timeout(20000) });
+  let writeQueue = Promise.resolve();
+
+  function githubFileUrl() {
+    const file = GITHUB_PATH.split('/').map(encodeURIComponent).join('/');
+    return GITHUB_API + '/repos/' + GITHUB_REPO + '/contents/' + file + '?ref=' + encodeURIComponent(GITHUB_BRANCH);
+  }
+  function githubHeaders(json) {
+    return {
+      Authorization: 'Bearer ' + GITHUB_TOKEN,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      ...(json ? { 'Content-Type': 'application/json' } : {})
+    };
+  }
+  async function readStore() {
+    if (!storageReady()) throw new Error('GitHub task storage is not configured; set GITHUB_TASKS_TOKEN and GITHUB_TASKS_ENCRYPTION_KEY');
+    const r = await fetch(githubFileUrl(), { headers: githubHeaders(false), signal: AbortSignal.timeout(15000) });
+    if (r.status === 404) return { tasks: [], sha: null };
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error('Google Tasks API ' + r.status + ': ' + JSON.stringify(j).slice(0,250));
-    return j;
+    if (!r.ok) throw new Error('GitHub task storage read ' + r.status + ': ' + JSON.stringify(j).slice(0, 220));
+    const encrypted = Buffer.from(String(j.content || '').replace(/\s/g, ''), 'base64').toString('utf8');
+    const data = JSON.parse(decryptStore(encrypted));
+    if (!data || data.version !== 1 || !Array.isArray(data.tasks)) throw new Error('GitHub task data has an invalid structure');
+    return { tasks: data.tasks, sha: j.sha || null };
+  }
+  async function mutateStore(mutator) {
+    const run = async () => {
+      if (!storageReady()) throw new Error('GitHub task storage is not configured; set GITHUB_TASKS_TOKEN and GITHUB_TASKS_ENCRYPTION_KEY');
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const current = await readStore();
+        const tasks = current.tasks.map(t => ({ ...t }));
+        const result = mutator(tasks);
+        const plaintext = JSON.stringify({ version: 1, updatedAt: new Date().toISOString(), tasks });
+        const content = Buffer.from(encryptStore(plaintext), 'utf8').toString('base64');
+        const body = { message: 'Update encrypted agent task data', content };
+        if (current.sha) body.sha = current.sha;
+        const r = await fetch(githubFileUrl(), {
+          method: 'PUT',
+          headers: githubHeaders(true),
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(20000)
+        });
+        if (r.status === 409 || r.status === 422) continue;
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error('GitHub task storage write ' + r.status + ': ' + JSON.stringify(j).slice(0, 220));
+        return result;
+      }
+      throw new Error('GitHub task storage was updated concurrently; please retry');
+    };
+    const operation = writeQueue.then(run, run);
+    writeQueue = operation.then(() => undefined, () => undefined);
+    return operation;
   }
   async function listRaw() {
-    const all = []; let pageToken = '';
-    for (let page = 0; page < 5; page++) {
-      const q = new URLSearchParams({ showCompleted: 'true', maxResults: '100' });
-      if (pageToken) q.set('pageToken', pageToken);
-      const j = await request('/users/@me/lists/@default/tasks?' + q.toString());
-      all.push(...(j.items || []));
-      pageToken = j.nextPageToken || '';
-      if (!pageToken) break;
-    }
-    return all;
+    return (await readStore()).tasks;
   }
   async function save(t, meta) {
-    const notes = PREFIX + JSON.stringify(meta);
-    return request('/users/@me/lists/@default/tasks/' + encodeURIComponent(t.id), {
-      method: 'PATCH', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ notes })
+    return mutateStore(tasks => {
+      const target = tasks.find(x => String(x.id) === String(t.id));
+      if (!target) throw new Error('Managed task not found in GitHub storage');
+      target.notes = PREFIX + JSON.stringify(meta);
     });
   }
   async function sendMail(to, subject, body) {
@@ -71,9 +154,7 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
     if (kind === 'phone_call') throw new Error('Direct outbound phone calls are disabled to keep this system free; use a free-list phone_tzintuk');
     const scopes = getScopes() || [];
     const root = 'https://www.googleapis.com/auth/';
-    if (!scopes.includes(root+'tasks')) throw new Error('Google Tasks permission is required');
     if (['reminder_email','daily_news_email'].includes(kind) && !scopes.includes(root+'gmail.send') && !scopes.includes('https://mail.google.com/')) throw new Error('Gmail send permission is required for email tasks');
-    if (kind === 'phone_call' && typeof sendPhoneCall !== 'function') throw new Error('Yemot outbound calling is not configured');
     if (kind === 'phone_tzintuk' && typeof sendTzintuk !== 'function') throw new Error('Yemot free-list tzintuk is not configured');
     if (kind === 'phone_tzintuk' && typeof sendOwnerTzintuk !== 'function') throw new Error('Owner free-list tzintuk is not configured');
     if (kind === 'phone_tzintuk' && typeof storeVoiceReply !== 'function') throw new Error('Durable Yemot voice storage is not configured');
@@ -81,16 +162,19 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
     if (!Number.isFinite(when.getTime())) throw new Error('Invalid due date');
     phone = String(phone || '').replace(/[\s()-]/g,'');
     message = String(message || '').replace(/\s+/g,' ').trim().slice(0,1200);
-    if (['phone_call','phone_tzintuk'].includes(kind) && (!/^0[2-9]\d{7,8}$/.test(phone) || !message)) throw new Error(kind+' requires an Israeli local-format phone number and message');
-    if (['phone_call','phone_tzintuk'].includes(kind) && confirmedByUser !== true) throw new Error('Explicit user confirmation is required before scheduling an outbound call');
+    if (kind === 'phone_tzintuk' && (!/^0[2-9]\d{7,8}$/.test(phone) || !message)) throw new Error(kind+' requires an Israeli local-format phone number and message');
+    if (kind === 'phone_tzintuk' && confirmedByUser !== true) throw new Error('Explicit user confirmation is required before scheduling an outbound call');
     repeat = repeat === 'daily' ? 'daily' : '';
     const isSelf = !!String(ownerPhone || '').replace(/\D/g,'') && String(ownerPhone).replace(/\D/g,'') === phone.replace(/\D/g,'');
     const meta = {v:1,kind,dueAt:when.toISOString(),email:email||getEmail()||'',query:query||'',phone,message,status:'pending',repeat,isSelf,seriesId:repeat==='daily'?require('crypto').randomBytes(10).toString('hex'):'',createdAt:new Date().toISOString(),attempts:0};
-    const token = await getToken();
-    const r = await fetch(TASKS + '/users/@me/lists/@default/tasks', {method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({title:String(title|| (kind==='daily_news_email'?'עדכון חדשות יומי':'תזכורת')).slice(0,150),notes:PREFIX+JSON.stringify(meta),due:when.toISOString() }),signal:AbortSignal.timeout(20000)});
-    const j=await r.json().catch(()=>({}));
-    if(!r.ok) throw new Error('Google Tasks create '+r.status+': '+JSON.stringify(j).slice(0,250));
-    return clean(j);
+    const task = {
+      id: require('crypto').randomUUID(),
+      title: String(title || (kind==='daily_news_email'?'עדכון חדשות יומי':'תזכורת')).slice(0,150),
+      notes: PREFIX + JSON.stringify(meta),
+      due: when.toISOString()
+    };
+    await mutateStore(tasks => { tasks.push(task); });
+    return clean(task);
   }
   async function list() { return (await listRaw()).map(clean).filter(Boolean); }
   async function cancel(id) {
@@ -100,13 +184,15 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
     const owned = all.find(t => t.id === taskId && parseTask(t));
     if (!owned) throw new Error('Managed task not found');
     const meta = parseTask(owned);
-    const targets = meta.seriesId ? all.filter(t => { const x=parseTask(t); return x && x.seriesId===meta.seriesId && ['pending','waiting_answer','owner_reply_pending','recipient_reply_pending','owner_notification_failed','recipient_notification_failed'].includes(x.status); }) : [owned];
-    const token=await getToken();
-    for (const t of targets) {
-      const r=await fetch(TASKS+'/users/@me/lists/@default/tasks/'+encodeURIComponent(t.id),{method:'DELETE',headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(15000)});
-      if(!r.ok && r.status!==204) throw new Error('Google Tasks delete '+r.status);
-    }
-    return {ok:true,cancelled:targets.length,series:!!meta.seriesId};
+    const targetIds = meta.seriesId ? all.filter(t => {
+      const x=parseTask(t);
+      return x && x.seriesId===meta.seriesId && ['pending','waiting_answer','owner_reply_pending','recipient_reply_pending','owner_notification_failed','recipient_notification_failed'].includes(x.status);
+    }).map(t=>t.id) : [owned.id];
+    await mutateStore(tasks => {
+      const remove = new Set(targetIds.map(String));
+      for (let i=tasks.length-1;i>=0;i--) if (remove.has(String(tasks[i].id))) tasks.splice(i,1);
+    });
+    return {ok:true,cancelled:targetIds.length,series:!!meta.seriesId};
   }
   function jerusalemNextDay(iso) {
     const fmt = new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jerusalem',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
@@ -120,10 +206,14 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
   async function createNextDaily(task, meta) {
     const due = jerusalemNextDay(meta.dueAt);
     const next = { ...meta, dueAt: due.toISOString(), status: 'pending', attempts: 0, createdAt: new Date().toISOString(), startedAt: '', submittedAt: '', finishedAt: '', campaignId: '', lastError: '', callPhase: '', recipientReplyFile: '', ownerReplyFile: '', replyReceivedAt: '', ownerNotifiedAt: '', recipientNotifiedAt: '' };
-    const token = await getToken();
-    const r = await fetch(TASKS + '/users/@me/lists/@default/tasks', { method:'POST', headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'}, body:JSON.stringify({title:task.title, notes:PREFIX+JSON.stringify(next), due:due.toISOString()}), signal:AbortSignal.timeout(20000) });
-    const j = await r.json().catch(()=>({}));
-    if (!r.ok) throw new Error('Could not schedule next daily tzintuk: '+r.status+' '+JSON.stringify(j).slice(0,180));
+    await mutateStore(tasks => {
+      tasks.push({
+        id: require('crypto').randomUUID(),
+        title: task.title,
+        notes: PREFIX + JSON.stringify(next),
+        due: due.toISOString()
+      });
+    });
   }
   async function fetchNews(query) {
     const url = newsRss || 'https://news.google.com/rss?hl=he&gl=IL&ceid=IL:he';
@@ -361,12 +451,12 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
   }
   function start() {
     if(started) return;
-    const scopes=getScopes(), root='https://www.googleapis.com/auth/';
-    if(!scopes.includes(root+'tasks')) {
-      console.log('[agent-tasks] disabled: requires Google Tasks scope'); return;
+    if (!storageReady()) {
+      console.log('[agent-tasks] disabled: requires GITHUB_TASKS_TOKEN and GITHUB_TASKS_ENCRYPTION_KEY');
+      return;
     }
     started=true; timer=setInterval(tick,Math.max(15000,Number(pollMs)||30000)); timer.unref?.(); tick();
-    console.log('[agent-tasks] scheduler started');
+    console.log('[agent-tasks] scheduler started (encrypted GitHub storage)');
   }
   return {create,list,cancel,start,takeVoiceTask,takeOwnerVoiceReply,completeVoiceReply,completeOwnerVoiceReply,skipVoiceReply,skipOwnerVoiceReply};
 };
