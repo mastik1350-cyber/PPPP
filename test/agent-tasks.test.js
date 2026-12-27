@@ -211,7 +211,11 @@ test('treats a phone tzintuk to the owner as a self reminder', async () => {
 
 test('cancels only this agent task from GitHub storage', async () => {
   await withGitHubStore(async () => {
-    const tasks=makeTasks();
+    const tasks=makeTasks({
+      sendTzintuk:async()=>({responseStatus:'OK'}),
+      sendOwnerTzintuk:async()=>({responseStatus:'OK'}),
+      storeVoiceReply:async()=> 'unused'
+    });
     await tasks.create({
       kind:'phone_tzintuk',
       dueAt:new Date(Date.now()+60_000).toISOString(),
