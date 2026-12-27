@@ -9,6 +9,7 @@ const GITHUB_REPO = String(process.env.GITHUB_TASKS_REPO || 'mastik1350-cyber/PP
 const GITHUB_BRANCH = String(process.env.GITHUB_TASKS_BRANCH || 'agent-task-data').trim();
 const GITHUB_PATH = String(process.env.GITHUB_TASKS_PATH || 'data/agent-tasks.enc.json').trim().replace(/^\/+|\/+$/g, '');
 const GITHUB_TOKEN = String(process.env.GITHUB_TASKS_TOKEN || '').trim();
+function b64url(s) { return Buffer.from(s).toString('base64url'); }
 const ENCRYPTION_SECRET = String(process.env.GITHUB_TASKS_ENCRYPTION_KEY || '').trim();
 
 function parseTask(t) {
