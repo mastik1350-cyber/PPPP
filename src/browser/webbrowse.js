@@ -17,6 +17,9 @@ const execFileP = require('util').promisify(require('child_process').execFile);
 const net = require('net');
 const browserLive = require('./chrome');
 const F = require('../safety/filters'); // all blocking rules live there
+const { availableMemMiB } = require('../core/util');
+// below this much free memory, refuse a new tab/session cleanly instead of risking the whole process getting killed
+const MIN_FREE_MEM_MIB = Math.max(16, parseInt(process.env.WEB_MIN_FREE_MEM_MIB, 10) || 70);
 
 let D = null; // dependencies from server.js (init)
 const ON =
@@ -537,6 +540,7 @@ async function session(s) {
     return saved;
   }
   if (sessions.size >= MAX_SESS) return null;
+  if (availableMemMiB() < MIN_FREE_MEM_MIB) return { lowMemory: true };
   const b = await browserLive.launch();
   const ctx = await b.createBrowserContext(); // isolated: no cookies, no Google login
   const w = {
@@ -954,6 +958,7 @@ function googleStage(url) {
 }
 async function googleSignin(args, s, deadline) {
   const w = await session(s);
+  if (w && w.lowMemory) return { error: 'low on memory right now: try again in a minute' };
   if (!w) return { error: 'the browser is busy, try again in a minute' };
   const email = String(args.email || '')
     .trim()
@@ -979,6 +984,7 @@ async function googleSignin(args, s, deadline) {
       w.trusted = true;
     } else {
       if (w.tabsList.length >= MAX_TABS) return { error: 'there are too many open tabs: close one first' };
+      if (availableMemMiB() < MIN_FREE_MEM_MIB) return { error: 'low on memory right now: close a tab before opening another' };
       w.tabsList[w.idx] = snap(w);
       w.tabsList.push(null);
       w.idx = w.tabsList.length - 1;
@@ -1030,6 +1036,7 @@ async function call(name, args, s, deadline) {
     if (name === 'web_google_signin') return await googleSignin(args, s, deadline);
     if (name === 'web_lookup' || name === 'web_open') {
       const w = await session(s);
+      if (w && w.lowMemory) return { error: 'low on memory right now: try again in a minute' };
       if (!w) return { error: 'the browser is busy, try again in a minute' };
       let url = '';
       if (name === 'web_open') {
@@ -1048,6 +1055,7 @@ async function call(name, args, s, deadline) {
         w.trusted = wantTrusted;
       } else if ((args.new_tab && w.last) || wantTrusted !== !!w.trusted) {
         if (w.tabsList.length >= MAX_TABS) return { error: 'there are too many open tabs: close one first' };
+      if (availableMemMiB() < MIN_FREE_MEM_MIB) return { error: 'low on memory right now: close a tab before opening another' };
         w.tabsList[w.idx] = snap(w);
         w.tabsList.push(null);
         w.idx = w.tabsList.length - 1;
