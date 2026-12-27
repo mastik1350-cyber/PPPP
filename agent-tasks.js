@@ -100,7 +100,7 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
         const result = mutator(tasks);
         const plaintext = JSON.stringify({ version: 1, updatedAt: new Date().toISOString(), tasks });
         const content = Buffer.from(encryptStore(plaintext), 'utf8').toString('base64');
-        const body = { message: 'Update encrypted agent task data', content };
+        const body = { message: 'Update encrypted agent task data', content, branch: GITHUB_BRANCH };
         if (current.sha) body.sha = current.sha;
         const r = await fetch(githubFileUrl(), {
           method: 'PUT',
@@ -461,8 +461,25 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
       console.log('[agent-tasks] disabled: requires GITHUB_TASKS_TOKEN and GITHUB_TASKS_ENCRYPTION_KEY');
       return;
     }
-    started=true; timer=setInterval(tick,Math.max(15000,Number(pollMs)||30000)); timer.unref?.(); tick();
-    console.log('[agent-tasks] scheduler started (encrypted GitHub storage)');
+    started=true;
+    const initialize = async () => {
+      try {
+        // Create the encrypted data file once, which verifies GitHub token write permission
+        // before the scheduler claims to be ready.
+        await mutateStore(() => {});
+        timer=setInterval(tick,Math.max(15000,Number(pollMs)||30000));
+        timer.unref?.();
+        console.log('[agent-tasks] GitHub encrypted storage connected; write access verified');
+        console.log('[agent-tasks] scheduler started');
+        await tick();
+      } catch(e) {
+        started=false;
+        console.error('[agent-tasks] GitHub storage initialization failed:', String(e.message||e).slice(0,240));
+        timer=setTimeout(start,60000);
+        timer.unref?.();
+      }
+    };
+    initialize();
   }
   return {create,list,cancel,start,takeVoiceTask,takeOwnerVoiceReply,completeVoiceReply,completeOwnerVoiceReply,skipVoiceReply,skipOwnerVoiceReply};
 };
