@@ -149,7 +149,21 @@ async function launch() {
         '--no-default-browser-check',
         '--mute-audio',
         '--disable-extensions',
-        '--lang=he-IL'
+        '--lang=he-IL',
+        // trims memory/CPU that is pure overhead here (no UI chrome, no telemetry, nothing to sync)
+        '--disable-background-networking',
+        '--disable-background-timer-throttling',
+        '--disable-backgrounding-occluded-windows',
+        '--disable-breakpad',
+        '--disable-component-update',
+        '--disable-default-apps',
+        '--disable-sync',
+        '--no-pings',
+        '--metrics-recording-only',
+        '--disable-features=TranslateUI,MediaRouter',
+        '--disk-cache-size=33554432',
+        // caps one page's JS heap so a single heavy page crashes only itself, not the whole 512MB container
+        '--js-flags=--max-old-space-size=256'
       ]
     });
     b.on('disconnected', () => {
