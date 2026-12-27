@@ -68,6 +68,7 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
   }
   async function create({kind, title, dueAt, email, query, phone, message, confirmedByUser, repeat}) {
     if (!['reminder_email','daily_news_email','phone_call','phone_tzintuk'].includes(kind)) throw new Error('Unsupported task type');
+    if (kind === 'phone_call') throw new Error('Direct outbound phone calls are disabled to keep this system free; use a free-list phone_tzintuk');
     const scopes = getScopes() || [];
     const root = 'https://www.googleapis.com/auth/';
     if (!scopes.includes(root+'tasks')) throw new Error('Google Tasks permission is required');
@@ -83,7 +84,8 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
     if (['phone_call','phone_tzintuk'].includes(kind) && (!/^0[2-9]\d{7,8}$/.test(phone) || !message)) throw new Error(kind+' requires an Israeli local-format phone number and message');
     if (['phone_call','phone_tzintuk'].includes(kind) && confirmedByUser !== true) throw new Error('Explicit user confirmation is required before scheduling an outbound call');
     repeat = repeat === 'daily' ? 'daily' : '';
-    const meta = {v:1,kind,dueAt:when.toISOString(),email:email||getEmail()||'',query:query||'',phone,message,status:'pending',repeat,seriesId:repeat==='daily'?require('crypto').randomBytes(10).toString('hex'):'',createdAt:new Date().toISOString(),attempts:0};
+    const isSelf = !!String(ownerPhone || '').replace(/\D/g,'') && String(ownerPhone).replace(/\D/g,'') === phone.replace(/\D/g,'');
+    const meta = {v:1,kind,dueAt:when.toISOString(),email:email||getEmail()||'',query:query||'',phone,message,status:'pending',repeat,isSelf,seriesId:repeat==='daily'?require('crypto').randomBytes(10).toString('hex'):'',createdAt:new Date().toISOString(),attempts:0};
     const token = await getToken();
     const r = await fetch(TASKS + '/users/@me/lists/@default/tasks', {method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({title:String(title|| (kind==='daily_news_email'?'עדכון חדשות יומי':'תזכורת')).slice(0,150),notes:PREFIX+JSON.stringify(meta),due:when.toISOString() }),signal:AbortSignal.timeout(20000)});
     const j=await r.json().catch(()=>({}));
@@ -199,7 +201,7 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
         await save(task,m);
         try {
           if (m.kind === 'phone_call' || m.kind === 'phone_tzintuk') {
-            if (m.kind === 'phone_call' && typeof sendPhoneCall !== 'function') throw new Error('Phone calling is not configured');
+            if (m.kind === 'phone_call') throw new Error('Direct outbound phone calls are disabled to preserve free-only delivery');
             if (m.kind === 'phone_tzintuk' && typeof sendTzintuk !== 'function') throw new Error('Yemot tzintuk is not configured');
             // A call submission is never blindly retried: a network timeout may occur after Yemot accepted it.
             // Store "submitted" as soon as an unambiguous campaign ID is returned, then poll status separately.
@@ -254,7 +256,7 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
     });
     if (!task) return null;
     const meta=parseTask(task);
-    const phase = meta.status === 'recipient_reply_pending' ? 'followup' : 'initial';
+    const phase = meta.isSelf ? 'self' : (meta.status === 'recipient_reply_pending' ? 'followup' : 'initial');
     meta.status='recipient_in_call'; meta.callPhase=phase; meta.answeredAt=new Date().toISOString();
     await save(task,meta);
     return { id:task.id, title:task.title, message:meta.message, ownerReplyFile:phase==='followup' ? meta.ownerReplyFile : '', phase };
@@ -280,7 +282,7 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
     if (!Buffer.isBuffer(audio) || audio.length < 1000) throw new Error('The recorded reply is empty or invalid');
     const result = await storeVoiceReply(String(id), audio, speaker);
     const name = typeof result === 'string' ? result : result && result.name;
-    if (!name || /[\\/\\r\\n]/.test(String(name))) throw new Error('Voice storage did not return a safe Yemot file name');
+    if (!name || String(name).includes('/') || String(name).includes('\\\\') || String(name).includes('\n') || String(name).includes('\r')) throw new Error('Voice storage did not return a safe Yemot file name');
     return String(name);
   }
 
