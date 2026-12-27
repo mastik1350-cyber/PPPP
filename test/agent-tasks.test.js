@@ -81,17 +81,18 @@ test('blocks direct phone calls to preserve free-only delivery', async () => {
 
 test('stores reminder details encrypted in GitHub and reads them back', async () => {
   await withGitHubStore(async store => {
-    const tasks = makeTasks();
+    const tasks = makeTasks({
+      sendTzintuk:async()=>({responseStatus:'OK'}),
+      sendOwnerTzintuk:async()=>({responseStatus:'OK'}),
+      storeVoiceReply:async()=> 'unused'
+    });
     const saved = await tasks.create({
       kind:'phone_tzintuk',
       title:'תזכורת אישית',
       dueAt:new Date(Date.now()+60_000).toISOString(),
       phone:'0501234567',
       message:'לקנות חלה וגבינה',
-      confirmedByUser:true,
-      sendTzintuk:async()=>({responseStatus:'OK'}),
-      sendOwnerTzintuk:async()=>({responseStatus:'OK'}),
-      storeVoiceReply:async()=> 'unused'
+      confirmedByUser:true
     });
     assert.ok(saved.id);
     const ciphertext = store.getStoredCiphertext();
