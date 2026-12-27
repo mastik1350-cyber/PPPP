@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, persist-crd-state-live]
+    branches: [main, persist-crd-state-live, free-tzintuk-two-way]
 
 jobs:
   syntax:
