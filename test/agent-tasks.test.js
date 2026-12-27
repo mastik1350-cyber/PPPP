@@ -134,3 +134,54 @@ test('uses free-list tzintuks for two-way recorded voice replies without Gmail',
     global.fetch=originalFetch;
   }
 });
+
+
+test('treats a phone tzintuk to the owner as a self reminder', async () => {
+  const originalFetch=global.fetch;
+  let stored=null, sent=0;
+  global.fetch=async(url,options={})=>{
+    const u=String(url),method=options.method||'GET';
+    if(method==='POST'&&u.endsWith('/users/@me/lists/@default/tasks')){
+      const body=JSON.parse(options.body);
+      stored={id:'self-task-1',title:body.title,notes:body.notes,due:body.due};
+      return new Response(JSON.stringify(stored),{status:200});
+    }
+    if(method==='GET'&&u.includes('/users/@me/lists/@default/tasks?')){
+      return new Response(JSON.stringify({items:stored?[stored]:[]}),{status:200});
+    }
+    if(method==='PATCH'&&u.includes('/users/@me/lists/@default/tasks/self-task-1')){
+      stored.notes=JSON.parse(options.body).notes;
+      return new Response(JSON.stringify(stored),{status:200});
+    }
+    throw new Error('Unexpected mocked fetch: '+method+' '+u);
+  };
+  try{
+    const ownerPhone='0521111111';
+    const tasks=createAgentTasks({
+      getToken:async()=>'test-token',
+      getScopes:()=>['https://www.googleapis.com/auth/tasks'],
+      getEmail:()=>'',
+      ownerPhone,
+      sendTzintuk:async(phone)=>{sent++;assert.equal(phone,ownerPhone);return {responseStatus:'OK'};},
+      sendOwnerTzintuk:async()=>({responseStatus:'OK'}),
+      storeVoiceReply:async()=> 'unused'
+    });
+    await tasks.create({
+      kind:'phone_tzintuk',
+      dueAt:new Date(Date.now()-1000).toISOString(),
+      phone:ownerPhone,
+      message:'בדיקת תזכורת לעצמי',
+      confirmedByUser:true
+    });
+    tasks.start();
+    for(let i=0;i<100&&(!stored||!String(stored.notes).includes('"status":"waiting_answer"'));i++) await new Promise(r=>setTimeout(r,20));
+    assert.equal(sent,1);
+    const self=await tasks.takeVoiceTask(ownerPhone);
+    assert.equal(self.phase,'self');
+    await tasks.skipVoiceReply(self.id);
+    assert.match(stored.notes,/"status":"completed"/);
+    assert.equal(String(stored.notes).includes('"status":"owner_reply_pending"'),false);
+  }finally{
+    global.fetch=originalFetch;
+  }
+});
