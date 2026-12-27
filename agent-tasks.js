@@ -373,8 +373,10 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
     if (!Buffer.isBuffer(audio) || audio.length < 1000) throw new Error('The recorded reply is empty or invalid');
     const result = await storeVoiceReply(String(id), audio, speaker);
     const name = typeof result === 'string' ? result : result && result.name;
-    if (!name || String(name).includes('/') || String(name).includes('\\\\') || String(name).includes('\n') || String(name).includes('\r')) throw new Error('Voice storage did not return a safe Yemot file name');
-    return String(name);
+    const transcriptName = typeof result === 'object' && result ? String(result.transcriptName || '') : '';
+    const isSafeName = value => !!value && !/[\\/\n\r]/.test(String(value));
+    if (!isSafeName(name) || (transcriptName && !isSafeName(transcriptName))) throw new Error('Voice storage did not return safe Yemot file names');
+    return { name: String(name), transcriptName };
   }
 
   async function completeVoiceReply(id, audio) {
