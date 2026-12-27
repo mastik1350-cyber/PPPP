@@ -206,7 +206,7 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
   }
   async function createNextDaily(task, meta) {
     const due = jerusalemNextDay(meta.dueAt);
-    const next = { ...meta, dueAt: due.toISOString(), status: 'pending', attempts: 0, createdAt: new Date().toISOString(), startedAt: '', submittedAt: '', finishedAt: '', campaignId: '', lastError: '', callPhase: '', recipientReplyFile: '', ownerReplyFile: '', replyReceivedAt: '', ownerNotifiedAt: '', recipientNotifiedAt: '' };
+    const next = { ...meta, dueAt: due.toISOString(), status: 'pending', attempts: 0, createdAt: new Date().toISOString(), startedAt: '', submittedAt: '', finishedAt: '', campaignId: '', lastError: '', callPhase: '', recipientReplyFile: '', ownerReplyFile: '', recipientTranscriptFile: '', ownerTranscriptFile: '', replyReceivedAt: '', ownerNotifiedAt: '', recipientNotifiedAt: '' };
     await mutateStore(tasks => {
       tasks.push({
         id: require('crypto').randomUUID(),
@@ -382,9 +382,11 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
     if(!task) throw new Error('Voice reminder task not found');
     const meta=parseTask(task);
     if(!meta || meta.kind!=='phone_tzintuk' || meta.status!=='recipient_in_call') throw new Error('Recipient voice reply is not expected');
-    const file = await storedVoiceFile(id, audio, 'recipient');
-    meta.recipientReplyFile=file;
+    const stored = await storedVoiceFile(id, audio, 'recipient');
+    meta.recipientReplyFile=stored.name;
+    meta.recipientTranscriptFile=stored.transcriptName;
     meta.ownerReplyFile='';
+    meta.ownerTranscriptFile='';
     meta.status='owner_reply_pending';
     meta.callPhase='';
     meta.answeredAt='';
@@ -401,7 +403,7 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
       await save(task,meta);
       throw e;
     }
-    return {ok:true,file};
+    return {ok:true,file:stored.name,transcriptFile:stored.transcriptName};
   }
 
   async function completeOwnerVoiceReply(id, audio) {
@@ -409,8 +411,9 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
     if(!task) throw new Error('Voice reminder task not found');
     const meta=parseTask(task);
     if(!meta || meta.kind!=='phone_tzintuk' || meta.status!=='owner_in_call') throw new Error('Owner voice reply is not expected');
-    const file = await storedVoiceFile(id, audio, 'owner');
-    meta.ownerReplyFile=file;
+    const stored = await storedVoiceFile(id, audio, 'owner');
+    meta.ownerReplyFile=stored.name;
+    meta.ownerTranscriptFile=stored.transcriptName;
     meta.status='recipient_reply_pending';
     meta.callPhase='';
     meta.answeredAt='';
@@ -426,7 +429,7 @@ module.exports = function createAgentTasks({ getToken, getScopes, getEmail, news
       await save(task,meta);
       throw e;
     }
-    return {ok:true,file};
+    return {ok:true,file:stored.name,transcriptFile:stored.transcriptName};
   }
 
   async function skipVoiceReply(id) {
